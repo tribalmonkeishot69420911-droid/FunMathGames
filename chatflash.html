@@ -19,7 +19,7 @@ button{background:#fffc00;color:#000;font-weight:bold;cursor:pointer}
 small{color:#999}
 #view{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #view img{max-width:100%;max-height:90%}
-body{font-size:22px;max-width:760px}
+body{font-size:22px;max-width:none;margin:0;width:100%}
 h1{font-size:52px}
 input,button{padding:18px}
 small{font-size:18px}
@@ -136,7 +136,7 @@ function view(m){$("view").querySelector("img").src=m.img;$("view").hidden=false
 function close(){clearTimeout(timer);$("view").hidden=true;$("view").querySelector("img").removeAttribute("src")}
 function sendText(){const text=$("text").value.trim();if(text){sendTo({text});$("text").value=""}}
 
-$("go").onclick=start;
+$("go").onclick=()=>{if($("nick").value.trim())document.documentElement.requestFullscreen?.().catch(()=>{});start()};
 $("nick").onkeydown=e=>{if(e.key==="Enter")start()};
 $("search").oninput=draw;
 $("send").onclick=sendText;
