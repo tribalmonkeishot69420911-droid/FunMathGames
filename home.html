@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Games</title>
+<style>
+body{margin:0;min-height:100vh;background:#12331f;color:#f5ecd2;font-family:"Trebuchet MS",system-ui,sans-serif;text-align:center}
+h1{font-size:44px;margin:0;padding:40px 16px 24px}
+main{display:flex;flex-wrap:wrap;justify-content:center;gap:28px;padding:16px}
+a{width:260px;padding:16px;border-radius:28px;background:#f5ecd2;color:#2a2414;text-decoration:none;font-size:26px;font-weight:800}
+a:hover,a:focus-visible{background:#fff8e4;outline:5px solid #f0b400}
+svg{display:block;width:100%;border-radius:18px;margin-bottom:12px}
+</style></head><body>
+<h1>Games</h1>
+<main>
+<!-- To add a game, copy one <a> block and change the link, picture and name. -->
+<a href="pocket-cup.html">
+<canvas id="pfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Pocket Cup 2026
+</a>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const rnd=Math.random,ANI=4,S=new THREE.Scene();
+function tex(w,h,draw,rx,ry){const k=document.createElement("canvas");k.width=w;k.height=h;draw(k.getContext("2d"),w,h);const t=new THREE.CanvasTexture(k);t.anisotropy=ANI;if(rx){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry)}return t}
+const speckle=(x,w,h,n,cols,sw,sh)=>{for(let i=0;i<n;i++){x.fillStyle=cols[rnd()*cols.length|0];x.fillRect(rnd()*w,rnd()*h,sw,sh)}};
+const shadowM=new THREE.MeshBasicMaterial({map:tex(64,64,x=>{const g=x.createRadialGradient(32,32,4,32,32,32);g.addColorStop(0,"rgba(0,0,0,.55)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,64,64)}),transparent:true,depthWrite:false});
+const skins=["#d9a577"],hairs=["#2b1b10"];
+const hexRGB=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+function numTex(n,col){const k=document.createElement("canvas");k.width=k.height=64;const x=k.getContext("2d");x.fillStyle=col;x.font="bold 46px Arial";x.textAlign="center";x.textBaseline="middle";x.fillText(n,32,34);return new THREE.CanvasTexture(k)}
+function mkPlayer(body,shorts,num,gk){
+ const M=c=>new THREE.MeshLambertMaterial({color:c}),kit=new THREE.MeshLambertMaterial({map:tex(256,128,(x,w,h)=>{x.fillStyle=body;x.fillRect(0,0,w,h);
+  x.fillStyle="rgba(255,255,255,.13)";for(let i=0;i<8;i++)x.fillRect(i*32,0,14,h);speckle(x,w,h,1400,["rgba(0,0,0,.10)","rgba(255,255,255,.10)"],2,2);
+  const sd=x.createLinearGradient(0,0,0,h);sd.addColorStop(0,"rgba(0,0,0,0)");sd.addColorStop(1,"rgba(0,0,0,.25)");x.fillStyle=sd;x.fillRect(0,0,w,h);x.fillStyle=shorts;x.fillRect(0,0,w,9);x.fillRect(0,h-6,w,6)})}),m=new THREE.Group(),skin=skins[rnd()*5|0],hair=hairs[rnd()*5|0],sock=gk?shorts:body,lum=hexRGB(body).reduce((a,v)=>a+v,0)>380;
+ const add=(g,mat,x,y,z,par)=>{const o=new THREE.Mesh(g,mat);o.position.set(x,y,z);(par||m).add(o);return o},C=THREE.CylinderGeometry;
+ add(new C(.27,.21,.62,20),kit,0,1.17,0).scale.z=.62;
+ const nm=new THREE.Mesh(new THREE.PlaneGeometry(.3,.3),new THREE.MeshBasicMaterial({map:numTex(num,lum?"#111111":"#ffffff"),transparent:true}));nm.position.set(0,1.2,-.17);nm.rotation.y=Math.PI;m.add(nm);
+ add(new C(.23,.24,.22,12),M(shorts),0,.88,0).scale.z=.65;
+ add(new C(.05,.06,.1),M(skin),0,1.52,0);
+ add(new THREE.SphereGeometry(.13,14,12),M(skin),0,1.67,0).scale.y=1.15;
+ const cap=add(new THREE.SphereGeometry(.14,14,10,0,Math.PI*2,0,Math.PI*.55),M(hair),0,1.68,-.015);cap.scale.y=1.15;cap.rotation.x=-.45;
+ [-.045,.045].forEach(x=>{add(new THREE.SphereGeometry(.024,8,8),M(0xffffff),x,1.685,.112);add(new THREE.SphereGeometry(.012,6,6),M(0x111111),x,1.685,.134);add(new THREE.BoxGeometry(.05,.012,.02),M(hair),x,1.72,.118)});
+ add(new THREE.BoxGeometry(.055,.012,.02),M(0x7a3b36),0,1.615,.115);add(new THREE.SphereGeometry(.022,6,6),M(skin),0,1.655,.128);
+ const leg=x=>{const g=new THREE.Group();g.position.set(x,.84,0);m.add(g);
+  add(new C(.115,.1,.3,10),M(shorts),0,-.12,0,g);add(new C(.075,.07,.22,10),M(skin),0,-.38,0,g);
+  add(new C(.078,.066,.32,10),M(sock),0,-.65,0,g);add(new THREE.BoxGeometry(.13,.08,.28),M(0x111111),0,-.84,.05,g);return g};
+ const arm=x=>{const g=new THREE.Group();g.position.set(x,1.4,0);m.add(g);
+  add(new C(.08,.075,.2,10),M(body),0,-.1,0,g);add(new C(.055,.05,.4,10),M(skin),0,-.4,0,g);
+  add(new THREE.SphereGeometry(.07,8,8),M(gk?0xffffff:skin),0,-.63,0,g);return g};
+ m.L=leg(-.1);m.R=leg(.1);m.AL=arm(-.34);m.AR=arm(.34);
+ const sh=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),shadowM);sh.rotation.x=-Math.PI/2;sh.position.y=.02;m.add(sh);S.add(m);return m}
+const R=new THREE.WebGLRenderer({canvas:document.getElementById("pfp"),antialias:true,preserveDrawingBuffer:true});
+R.setSize(520,520,false);S.background=new THREE.Color(0x8fc0ee);S.add(new THREE.HemisphereLight(0xffffff,0x3f7a3a,1));
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshLambertMaterial({color:0x318236}));floor.rotation.x=-Math.PI/2;S.add(floor);
+const p=mkPlayer("#75aadb","#ffffff",10,false);p.rotation.y=.3;
+const cam=new THREE.PerspectiveCamera(34,1,.1,100);cam.position.set(0,1.35,3.4);cam.lookAt(0,.95,0);
+R.render(S,cam);
+</script>
+</body></html>
