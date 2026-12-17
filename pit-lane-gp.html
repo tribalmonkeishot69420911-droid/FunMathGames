@@ -184,4 +184,13 @@ garage();
 $("c").addEventListener("click",e=>{if(state!=="menu"||scr!=="m")return;ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:-(e.clientY/innerHeight*2-1)},gcam);const h=ray.intersectObjects(posters.map(p=>p.m))[0];if(h){selT=posters.findIndex(p=>p.m===h.object);menu()}});
 addEventListener("mousemove",e=>{gm.x=e.clientX/innerWidth-.5;gm.y=.5-e.clientY/innerHeight});
 menu();requestAnimationFrame(loop);
+ <script>
+const oldStep=step;
+step=function(c,th,br,st,dt){
+  oldStep(c,th,br,st,dt);
+  if(c!==me||c.fin)return; // only your car
+  const turn=((keys.KeyA||keys.ArrowLeft)?1:0)-((keys.KeyD||keys.ArrowRight)?1:0);
+  c.h+=turn*0.6*clamp(c.sp/15,-1,1)*dt; // bigger number = sharper
+};
+</script>
 </script></body></html>
