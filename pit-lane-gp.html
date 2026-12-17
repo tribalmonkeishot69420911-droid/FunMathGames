@@ -192,5 +192,7 @@ step=function(c,th,br,st,dt){
   const turn=((keys.KeyA||keys.ArrowLeft)?1:0)-((keys.KeyD||keys.ArrowRight)?1:0);
   c.h+=turn*0.6*clamp(c.sp/15,-1,1)*dt; // bigger number = sharper
 };
+<script>
+TR.forEach(t=>t.w*=1.4); // bigger number = wider track
 </script>
 </script></body></html>
