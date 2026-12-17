@@ -28,6 +28,8 @@ button,.go,.go.alt,.grid button{background:#f5ecd2;color:#2a2414;border:2px soli
 .grid button{border-radius:18px}.grid i{color:#6b6147}
 .go:not(.alt){border-color:#2a2414;box-shadow:0 0 0 2px #f0b400}
 button:hover,button:focus-visible,.grid button:hover{background:#fff8e4;outline:3px solid #f0b400}
+button[onclick="start()"],button[onclick="menu()"]{font-size:24px;font-weight:800;padding:18px 40px;margin:8px}
+*{caret-color:transparent;user-select:none;-webkit-user-select:none}
 </style></head><body>
 <canvas id="c"></canvas>
 <div class="hud" id="sb"></div><div class="hud" id="msg"></div>
@@ -202,7 +204,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
   if(state==="play")$("msg").textContent=paused?"Paused":"";
   x.fillStyle="#1b5e2a";x.fillRect(0,0,150,100);
   for(const p of[...P,B()]){x.fillStyle=p===H?"#35d6ff":p.col||"#fff";x.beginPath();x.arc(75+p.x*2.4,50+p.z*2.4,p===H?4:3,0,7);x.fill()}}
- else{cam.position.set(0,14,30);cam.lookAt(0,0,0)}
+ else{cam.position.set(0,12,18);cam.lookAt(0,0,-3)}
  R.render(S,cam)}
 menu();requestAnimationFrame(loop);
 </script></body></html>
