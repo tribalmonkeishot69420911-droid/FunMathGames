@@ -1,0 +1,82 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Space Fighter 3D</title>
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:"Trebuchet MS",system-ui,sans-serif;color:#f5ecd2}
+canvas{display:block;touch-action:none}
+#back{position:fixed;top:12px;left:12px;z-index:5;color:#f0b400;font-weight:800;text-decoration:none;background:rgba(0,0,0,.5);padding:8px 14px;border-radius:14px}
+#hud{position:fixed;top:12px;right:16px;z-index:5;font-size:22px;font-weight:800;text-shadow:0 2px 4px #000}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:28px;font-weight:800;text-shadow:0 2px 6px #000;z-index:4;pointer-events:none;white-space:pre-line}
+</style></head><body>
+<a id="back" href="index.html">← Games</a><div id="hud"></div><div id="msg">SPACE FIGHTER
+Mouse or arrows/WASD to fly · Click or hold Space to shoot
+Press Space or click to start</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const hud=document.getElementById('hud'),msg=document.getElementById('msg');
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x02020c);
+const cam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+S.add(new THREE.AmbientLight(0x7788bb,.9));const sun=new THREE.DirectionalLight(0xffffff,1);sun.position.set(5,10,8);S.add(sun);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+const M=(c,e,m)=>new THREE.MeshStandardMaterial({color:c,emissive:e||0,roughness:.45,metalness:m||0});
+const N=900,pos=new Float32Array(N*3);
+for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*180;pos[i*3+1]=(Math.random()-.5)*110;pos[i*3+2]=-260+Math.random()*280}
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const stars=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.6}));stars.frustumCulled=false;S.add(stars);
+// ship
+const ship=new THREE.Group();
+const hull=new THREE.Mesh(new THREE.ConeGeometry(.55,2.6,10),M(0x44aaff,0x112244,.6));hull.rotation.x=-Math.PI/2;ship.add(hull);
+const wing=new THREE.Mesh(new THREE.BoxGeometry(3.2,.08,.9),M(0x2266cc,0,.5));wing.position.z=.5;ship.add(wing);
+for(const s of[-1,1]){const f=new THREE.Mesh(new THREE.BoxGeometry(.08,.5,.6),M(0xff8844));f.position.set(s*1.5,.25,.5);ship.add(f)}
+const glow=new THREE.Mesh(new THREE.SphereGeometry(.3,10,10),new THREE.MeshBasicMaterial({color:0xffaa33}));glow.position.z=1.4;ship.add(glow);
+S.add(ship);
+const gB=new THREE.CylinderGeometry(.08,.08,1.6,6);gB.rotateX(Math.PI/2);const mB=new THREE.MeshBasicMaterial({color:0x66ffcc});
+const gP=new THREE.BoxGeometry(.3,.3,.3),pOr=new THREE.MeshBasicMaterial({color:0xffaa22}),pRed=new THREE.MeshBasicMaterial({color:0xff3322});
+const gF=new THREE.ConeGeometry(.8,2.4,6);gF.rotateX(Math.PI/2);
+let hp,score,level,tx,ty,cool,spawnT,alive=false,started=false,diedAt=0,firing=false,tm=0;
+const keys={},bullets=[],enemies=[],parts=[];
+function reset(){[...bullets,...enemies,...parts].forEach(o=>S.remove(o.m));bullets.length=enemies.length=parts.length=0;hp=100;score=0;level=0;tx=0;ty=0;cool=0;spawnT=1;ship.position.set(0,0,0);ship.visible=true;alive=true}
+function boom(p,mat,n){for(let i=0;i<n;i++){const m=new THREE.Mesh(gP,mat);m.position.copy(p);S.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-.5)*18,(Math.random()-.5)*18,(Math.random()-.5)*18),l:.7})}}
+function fire(){for(const s of[-1,1]){const m=new THREE.Mesh(gB,mB);m.position.set(ship.position.x+s*.9,ship.position.y,-1);S.add(m);bullets.push({m})}}
+function spawn(){const ast=Math.random()<.55,x=(Math.random()-.5)*22,y=(Math.random()-.5)*12;let m,r,h2;
+if(ast){const s=1+Math.random()*1.2;m=new THREE.Mesh(new THREE.DodecahedronGeometry(s),M(0x8a7a6a,0x110800));r=s*1.05;h2=s>1.7?3:2}
+else{m=new THREE.Mesh(gF,M(0xff3355,0x551122,.3));const w=new THREE.Mesh(new THREE.BoxGeometry(2.6,.1,.8),M(0xaa2233));w.position.z=.3;m.add(w);r=1.3;h2=1}
+m.position.set(x,y,-200);S.add(m);
+enemies.push({m,r,hp:h2,spd:38+level*4+Math.random()*12,x0:x,ph:Math.random()*6,ast,sp:new THREE.Vector3(Math.random(),Math.random(),Math.random())})}
+function die(){alive=false;diedAt=performance.now();ship.visible=false;boom(ship.position,pOr,40);boom(ship.position,pRed,25);
+msg.textContent='SHIP DESTROYED\nScore '+score+'\nPress Space or click to retry'}
+function act(){if(!started||!alive){if(performance.now()-diedAt>500){reset();started=true;msg.textContent=''}return true}return false}
+addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')||e.key==' ')e.preventDefault();
+if(e.key==' '||e.key=='Enter'){if(act())return}keys[e.key.toLowerCase()]=true});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('mousemove',e=>{tx=(e.clientX/innerWidth*2-1)*11;ty=-(e.clientY/innerHeight*2-1)*6.5});
+addEventListener('mousedown',()=>{if(!act())firing=true});addEventListener('mouseup',()=>firing=false);
+addEventListener('touchstart',e=>{if(!act())firing=true;const t=e.touches[0];tx=(t.clientX/innerWidth*2-1)*11;ty=-(t.clientY/innerHeight*2-1)*6.5});
+addEventListener('touchmove',e=>{const t=e.touches[0];tx=(t.clientX/innerWidth*2-1)*11;ty=-(t.clientY/innerHeight*2-1)*6.5});
+addEventListener('touchend',()=>firing=false);
+reset();
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;tm+=dt;
+const run=started&&alive;
+for(let i=0;i<N;i++){pos[i*3+2]+=(run?70:20)*dt;if(pos[i*3+2]>20)pos[i*3+2]=-260}sg.attributes.position.needsUpdate=true;
+if(run){
+if(keys.arrowleft||keys.a)tx-=20*dt;if(keys.arrowright||keys.d)tx+=20*dt;if(keys.arrowup||keys.w)ty+=20*dt;if(keys.arrowdown||keys.s)ty-=20*dt;
+tx=Math.max(-11,Math.min(11,tx));ty=Math.max(-6.5,Math.min(6.5,ty));
+const k=Math.min(1,dt*8);ship.position.x+=(tx-ship.position.x)*k;ship.position.y+=(ty-ship.position.y)*k;
+ship.rotation.z=-(tx-ship.position.x)*.15;ship.rotation.x=(ty-ship.position.y)*.08;
+cool-=dt;if((firing||keys[' '])&&cool<=0){fire();cool=.14}
+spawnT-=dt;if(spawnT<=0){spawn();spawnT=Math.max(.3,1-level*.07)*(.7+Math.random()*.6)}
+for(let i=enemies.length-1;i>=0;i--){const e=enemies[i],p=e.m.position;p.z+=e.spd*dt;
+if(e.ast){e.m.rotation.x+=e.sp.x*dt;e.m.rotation.y+=e.sp.y*dt}else p.x=e.x0+Math.sin(tm*2+e.ph)*3;
+if(e.hp<=0){boom(p,pOr,e.ast?18:12);score+=e.ast?15:10;level=Math.floor(score/250);S.remove(e.m);enemies.splice(i,1);continue}
+const dx=p.x-ship.position.x,dy=p.y-ship.position.y;
+if(Math.abs(p.z-ship.position.z)<e.r+1&&dx*dx+dy*dy<(e.r+.8)**2){hp-=e.ast?25:20;boom(ship.position,pRed,14);S.remove(e.m);enemies.splice(i,1);if(hp<=0){hp=0;die()}continue}
+if(p.z>12){S.remove(e.m);enemies.splice(i,1)}}
+for(let i=bullets.length-1;i>=0;i--){const b=bullets[i],bp=b.m.position;bp.z-=90*dt;let hit=false;
+for(const e of enemies){const dx=bp.x-e.m.position.x,dy=bp.y-e.m.position.y;if(Math.abs(bp.z-e.m.position.z)<e.r+1.6&&dx*dx+dy*dy<(e.r+.3)**2){e.hp--;hit=true;break}}
+if(hit||bp.z<-230){S.remove(b.m);bullets.splice(i,1)}}
+hud.textContent='Score '+score+'   Hull '+hp+'%'}
+for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.l-=dt;q.m.position.addScaledVector(q.v,dt);q.m.scale.setScalar(Math.max(.01,q.l/.7));if(q.l<=0){S.remove(q.m);parts.splice(i,1)}}
+cam.position.set(ship.position.x*.5,ship.position.y*.5+2.5,9);cam.lookAt(ship.position.x*.3,ship.position.y*.3,-20);
+R.render(S,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
