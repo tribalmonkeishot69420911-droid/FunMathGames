@@ -1,0 +1,95 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arena Shooter 3D</title>
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:"Trebuchet MS",system-ui,sans-serif;color:#f5ecd2}
+canvas{display:block}
+#back{position:fixed;top:12px;left:12px;z-index:5;color:#f0b400;font-weight:800;text-decoration:none;background:rgba(0,0,0,.5);padding:8px 14px;border-radius:14px}
+#hud{position:fixed;top:12px;right:16px;z-index:5;font-size:22px;font-weight:800;text-shadow:0 2px 4px #000}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:28px;font-weight:800;text-shadow:0 2px 6px #000;z-index:4;pointer-events:none;white-space:pre-line}
+#hurt{position:fixed;inset:0;box-shadow:inset 0 0 120px 40px rgba(255,0,0,.7);opacity:0;pointer-events:none;z-index:3}
+#xh{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;z-index:3;pointer-events:none;font-size:26px;line-height:14px;text-align:center;color:#fff;text-shadow:0 0 4px #000}
+</style></head><body>
+<a id="back" href="index.html">← Games</a><div id="hud"></div><div id="hurt"></div><div id="xh">+</div>
+<div id="msg">ARENA SHOOTER
+WASD move · Mouse aim · Click shoot · Space jump
+Headshots do double damage
+Click to start (Esc to pause)</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const hud=document.getElementById('hud'),msg=document.getElementById('msg'),hurtEl=document.getElementById('hurt');
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(R.domElement);const cv=R.domElement;
+const S=new THREE.Scene();S.background=new THREE.Color(0x141c26);S.fog=new THREE.Fog(0x141c26,20,70);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,120);cam.rotation.order='YXZ';S.add(cam);
+S.add(new THREE.HemisphereLight(0xcfd8ff,0x334455,1.1));const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(10,20,5);S.add(sun);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x2b3440}));floor.rotation.x=-Math.PI/2;S.add(floor);
+const grid=new THREE.GridHelper(60,30,0x4a5a70,0x37465a);grid.position.y=.02;S.add(grid);
+const obs=[],obsM=[];
+function box(x,z,hw,hd,h,c){const m=new THREE.Mesh(new THREE.BoxGeometry(hw*2,h,hd*2),new THREE.MeshStandardMaterial({color:c,roughness:.7}));m.position.set(x,h/2,z);S.add(m);obs.push({x,z,w:hw,d:hd});obsM.push(m)}
+box(0,-30.5,31,.5,6,0x3a4658);box(0,30.5,31,.5,6,0x3a4658);box(-30.5,0,.5,31,6,0x3a4658);box(30.5,0,.5,31,6,0x3a4658);
+[[-10,-8,2,2,3],[10,-10,1.5,3,2.5],[0,-2,1.2,1.2,4],[-12,10,3,1.5,2.5],[12,8,2,2,3],[0,14,4,1,2],[-20,0,1.5,1.5,3],[20,0,1.5,1.5,3],[0,-18,3,1,2.5]].forEach(a=>box(a[0],a[1],a[2],a[3],a[4],0x7a5c3a));
+// gun
+const gun=new THREE.Group();gun.add(new THREE.Mesh(new THREE.BoxGeometry(.12,.14,.6),new THREE.MeshStandardMaterial({color:0x555b66})));
+const fl=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:0xffdd55}));fl.position.z=-.38;fl.visible=false;gun.add(fl);
+gun.position.set(.25,-.22,-.5);cam.add(gun);
+const ray=new THREE.Raycaster();ray.far=80;
+const gS=new THREE.BoxGeometry(.12,.12,.12),mY=new THREE.MeshBasicMaterial({color:0xffdd55}),mR=new THREE.MeshBasicMaterial({color:0xff4422});
+let hp,wave,kills,toSpawn,spawnT,between,waveDelay,alive=false,started=false,locked=false,diedAt=0,firing=false,cool=0,recoil=0,flashT=0,yaw=0,pitch=0,jy=0,jv=0,msgTimer;
+const p={x:0,z:0},keys={},enemies=[],parts=[];
+function showMsg(t,ms){msg.textContent=t;clearTimeout(msgTimer);if(ms)msgTimer=setTimeout(()=>{if(msg.textContent==t)msg.textContent=''},ms)}
+function push(o,r,b){const cx=Math.max(b.x-b.w,Math.min(o.x,b.x+b.w)),cz=Math.max(b.z-b.d,Math.min(o.z,b.z+b.d)),dx=o.x-cx,dz=o.z-cz,d2=dx*dx+dz*dz;
+if(d2<r*r){if(d2>1e-6){const d=Math.sqrt(d2),k=(r-d)/d;o.x+=dx*k;o.z+=dz*k}else o.x+=r}}
+function burst(pt,n,mat){for(let i=0;i<n;i++){const m=new THREE.Mesh(gS,mat);m.position.copy(pt);S.add(m);parts.push({m,v:new THREE.Vector3((Math.random()-.5)*8,Math.random()*6,(Math.random()-.5)*8),l:.35})}}
+function mkEnemy(x,z){const g=new THREE.Group(),mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.6});
+const body=new THREE.Mesh(new THREE.BoxGeometry(.9,1.1,.55),mat(0xc0392b));body.position.y=1.25;g.add(body);
+const head=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.5),mat(0x7f1d1d));head.position.y=2.1;g.add(head);
+const eyeM=new THREE.MeshBasicMaterial({color:0xffee00});
+for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.12,.1,.05),eyeM);e.position.set(s*.13,2.15,.26);g.add(e)}
+const lg=s=>{const q=new THREE.Group();q.position.set(s*.22,.7,0);const l=new THREE.Mesh(new THREE.BoxGeometry(.3,.7,.3),mat(0x333333));l.position.y=-.35;q.add(l);g.add(q);return q};
+const ar=s=>{const q=new THREE.Group();q.position.set(s*.58,1.7,0);q.rotation.x=-1.2;const l=new THREE.Mesh(new THREE.BoxGeometry(.22,.8,.22),mat(0x992d22));l.position.y=-.35;q.add(l);g.add(q)};
+ar(-1);ar(1);
+const e={g,body,head,x,z,hp:2+Math.floor(wave/2),flash:0,t:Math.random()*6,cd:1,lL:lg(-1),lR:lg(1),meshes:[]};
+g.traverse(o=>{if(o.isMesh){o.userData.e=e;e.meshes.push(o)}});g.position.set(x,0,z);S.add(g);enemies.push(e)}
+function spawnEnemy(){for(let t=0;t<10;t++){const a=Math.random()*6.283,x=Math.cos(a)*26,z=Math.sin(a)*26;if(Math.hypot(x-p.x,z-p.z)>14||t==9){mkEnemy(x,z);return}}}
+function nextWave(){wave++;toSpawn=3+wave*2;spawnT=0;between=false;showMsg('WAVE '+wave,2000)}
+function reset(){enemies.forEach(e=>S.remove(e.g));parts.forEach(q=>S.remove(q.m));enemies.length=parts.length=0;
+hp=100;wave=0;kills=0;p.x=0;p.z=22;yaw=0;pitch=0;jy=0;jv=0;toSpawn=0;between=false;cool=0;nextWave()}
+function begin(){reset();started=true;alive=true;showMsg('')}
+function hurt(n){hp-=n;hurtEl.style.opacity=1;if(hp<=0){hp=0;alive=false;diedAt=performance.now();document.exitPointerLock();showMsg('YOU DIED\nWave '+wave+' · Kills '+kills+'\nClick to play again')}}
+function kill(e){burst(new THREE.Vector3(e.x,1.3,e.z),14,mR);S.remove(e.g);enemies.splice(enemies.indexOf(e),1);kills++}
+function shoot(){cool=.17;recoil=.08;flashT=.05;ray.setFromCamera(new THREE.Vector2(0,0),cam);
+const h=ray.intersectObjects(obsM.concat(enemies.flatMap(e=>e.meshes)),false)[0];
+if(h){burst(h.point,4,mY);const e=h.object.userData.e;if(e){e.hp-=h.object===e.head?2:1;e.flash=.1;if(e.hp<=0)kill(e)}}}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==' ')e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.5,Math.min(1.5,pitch-e.movementY*.0022))});
+addEventListener('mousedown',e=>{if(document.pointerLockElement!==cv){if(started&&!alive&&performance.now()-diedAt<700)return;if(!started||!alive)begin();cv.requestPointerLock();return}firing=true});
+addEventListener('mouseup',()=>firing=false);
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;if(!locked&&alive&&started)showMsg('PAUSED\nClick to resume')});
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+const run=started&&alive&&locked;
+if(run){
+const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);let mx=0,mz=0;
+if(keys.w||keys.arrowup){mx+=fx;mz+=fz}if(keys.s||keys.arrowdown){mx-=fx;mz-=fz}if(keys.d||keys.arrowright){mx+=rx;mz+=rz}if(keys.a||keys.arrowleft){mx-=rx;mz-=rz}
+const l=Math.hypot(mx,mz)||1;p.x+=mx/l*8*dt;p.z+=mz/l*8*dt;
+obs.forEach(b=>push(p,.45,b));p.x=Math.max(-28.5,Math.min(28.5,p.x));p.z=Math.max(-28.5,Math.min(28.5,p.z));
+if(keys[' ']&&jy==0)jv=8;jv-=25*dt;jy+=jv*dt;if(jy<0){jy=0;jv=0}
+cool-=dt;if(firing&&cool<=0)shoot();
+if(toSpawn>0){spawnT-=dt;if(spawnT<=0){spawnEnemy();toSpawn--;spawnT=Math.max(.3,1.2-wave*.08)}}
+else if(enemies.length==0){if(!between){between=true;waveDelay=2.5;showMsg('Wave cleared!',2000)}else{waveDelay-=dt;if(waveDelay<=0){hp=Math.min(100,hp+15);nextWave()}}}
+for(const e of enemies){const dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz)||1;e.cd-=dt;e.t+=dt*8;
+if(d>1.2){const sp=Math.min(5.5,2.6+wave*.25);e.x+=dx/d*sp*dt;e.z+=dz/d*sp*dt}
+if(d<1.5&&e.cd<=0&&jy<1){e.cd=.7;hurt(8)}
+for(const o of enemies)if(o!==e){const ex=e.x-o.x,ez=e.z-o.z,ed=Math.hypot(ex,ez);if(ed<.9&&ed>0){const k=(.9-ed)/2/ed;e.x+=ex*k;e.z+=ez*k}}
+obs.forEach(b=>push(e,.5,b));
+e.g.position.set(e.x,0,e.z);e.g.rotation.y=Math.atan2(dx,dz);e.lL.rotation.x=Math.sin(e.t)*.6;e.lR.rotation.x=-Math.sin(e.t)*.6;
+e.flash=Math.max(0,e.flash-dt);e.body.material.emissive.setHex(e.flash>0?0xffffff:0x000000)}
+}
+for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.l-=dt;q.v.y-=15*dt;q.m.position.addScaledVector(q.v,dt);if(q.l<=0){S.remove(q.m);parts.splice(i,1)}}
+recoil=Math.max(0,recoil-dt*.5);flashT-=dt;fl.visible=flashT>0;gun.position.z=-.5+recoil;
+hurtEl.style.opacity=Math.max(0,hurtEl.style.opacity-dt*1.5);
+cam.position.set(p.x,1.7+jy,p.z);cam.rotation.set(pitch,yaw,0);
+if(started)hud.textContent='HP '+hp+'   Wave '+wave+'   Kills '+kills;
+R.render(S,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
