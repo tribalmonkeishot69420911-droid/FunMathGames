@@ -12,14 +12,23 @@ canvas#c{display:block;width:100%;height:100%}
 #msg{top:32%;font-size:clamp(32px,7vw,70px)}
 #help{bottom:calc(8px + env(safe-area-inset-bottom,0px));font-size:13px}
 #rc{position:fixed;right:8px;top:calc(44px + env(safe-area-inset-top,0px))}
-#ui{position:fixed;inset:0;overflow:auto;background:#0d2617ee;padding:24px;text-align:center}
-button{font:inherit;margin:4px;padding:10px 14px;border:0;border-radius:8px;background:#f4f4ec;color:#12261a;cursor:pointer}
-button:hover,button:focus-visible{background:#f0b400}
+:root{--panel:rgba(250,250,244,.95);--fg:#12261a;--mut:#53675a;--acc:#f0b400;--line:rgba(0,0,0,.16);--btn:#e9efe4}
+@media (prefers-color-scheme:dark){:root{--panel:rgba(10,24,17,.95);--fg:#ecf6ef;--mut:#9fb6a7;--line:rgba(255,255,255,.18);--btn:#183326}}
+#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,14,9,.72);padding:12px;color:var(--fg)}
+#ui[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 24px;max-width:780px;width:100%;max-height:92%;overflow:auto;box-sizing:border-box}
+h1{margin:0 0 4px;font-size:clamp(26px,5vw,40px)}p{color:var(--mut);line-height:1.45}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.grid button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--btn);color:var(--fg);cursor:pointer;font:inherit;font-size:13px}
+.grid button:hover,.grid button:focus-visible{outline:3px solid var(--acc)}
+.grid .f{font-size:30px;line-height:1}.grid i{font-style:normal;color:var(--mut);font-size:11px}
+.go{background:var(--acc);color:#1c1500;border:0;border-radius:10px;padding:12px 22px;font:inherit;font-weight:800;cursor:pointer;margin:6px 8px 0 0}
+.go.alt{background:var(--btn);color:var(--fg);border:1px solid var(--line)}
 </style></head><body>
 <canvas id="c"></canvas>
 <div class="hud" id="sb"></div><div class="hud" id="msg"></div>
 <div class="hud" id="help">WASD move, Shift sprint, mouse or arrows aim, click shoot, Space pass, E switch player, P pause</div>
-<canvas id="rc" width="150" height="100"></canvas><div id="ui"></div>
+<canvas id="rc" width="150" height="100"></canvas><div id="cross" style="position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-6px;border:2px solid #000;background:transparent;border-radius:50%;pointer-events:none"></div><div id="ui"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=Math.random;
@@ -83,19 +92,51 @@ const ballTex=tex(512,256,(x,w,h)=>{const P=(1+Math.sqrt(5))/2,n=v=>{const l=Mat
 const ball=mesh(new THREE.SphereGeometry(.3,32,22),0xffffff,0,.3,0),v=new THREE.Vector3();ball.material.map=ballTex;
 let P=[],H,G,state="menu",yaw=0,tilt=-.2,held=0,paused=false,user,alive,round,keys={};
 const RN=["Quarter-final","Semi-final","Final"];
-function player(team,i,col){const m=new THREE.Group(),gk=i===2;S.add(m);
- box(.45,.65,.28,gk?(team?0x8e44ad:0xf5a300):col,0,1.15,0,m);mesh(new THREE.SphereGeometry(.15,12,10),0xd9a577,0,1.67,0,m);
- for(const x of[-.12,.12])box(.14,.82,.16,0x222222,x,.41,0,m);
- if(!team)mesh(new THREE.ConeGeometry(.16,.3,4),0x35d6ff,0,2.2,0,m).rotation.x=Math.PI;
+const shadowM=new THREE.MeshBasicMaterial({map:tex(64,64,x=>{const g=x.createRadialGradient(32,32,4,32,32,32);g.addColorStop(0,"rgba(0,0,0,.55)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,64,64)}),transparent:true,depthWrite:false});
+const skins=["#f1c9a5","#d9a577","#b07a4f","#8a5a3b","#5e3b26"],hairs=["#111111","#2b1b10","#5a3a1c","#c9a24a","#222222"];
+const hexRGB=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+function numTex(n,col){const k=document.createElement("canvas");k.width=k.height=64;const x=k.getContext("2d");x.fillStyle=col;x.font="bold 46px Arial";x.textAlign="center";x.textBaseline="middle";x.fillText(n,32,34);return new THREE.CanvasTexture(k)}
+function mkPlayer(body,shorts,num,gk){
+ const M=c=>new THREE.MeshLambertMaterial({color:c}),kit=new THREE.MeshLambertMaterial({map:tex(256,128,(x,w,h)=>{x.fillStyle=body;x.fillRect(0,0,w,h);
+  x.fillStyle="rgba(255,255,255,.13)";for(let i=0;i<8;i++)x.fillRect(i*32,0,14,h);speckle(x,w,h,1400,["rgba(0,0,0,.10)","rgba(255,255,255,.10)"],2,2);
+  const sd=x.createLinearGradient(0,0,0,h);sd.addColorStop(0,"rgba(0,0,0,0)");sd.addColorStop(1,"rgba(0,0,0,.25)");x.fillStyle=sd;x.fillRect(0,0,w,h);x.fillStyle=shorts;x.fillRect(0,0,w,9);x.fillRect(0,h-6,w,6)})}),m=new THREE.Group(),skin=skins[rnd()*5|0],hair=hairs[rnd()*5|0],sock=gk?shorts:body,lum=hexRGB(body).reduce((a,v)=>a+v,0)>380;
+ const add=(g,mat,x,y,z,par)=>{const o=new THREE.Mesh(g,mat);o.position.set(x,y,z);(par||m).add(o);return o},C=THREE.CylinderGeometry;
+ add(new C(.27,.21,.62,20),kit,0,1.17,0).scale.z=.62;
+ const nm=new THREE.Mesh(new THREE.PlaneGeometry(.3,.3),new THREE.MeshBasicMaterial({map:numTex(num,lum?"#111111":"#ffffff"),transparent:true}));nm.position.set(0,1.2,-.17);nm.rotation.y=Math.PI;m.add(nm);
+ add(new C(.23,.24,.22,12),M(shorts),0,.88,0).scale.z=.65;
+ add(new C(.05,.06,.1),M(skin),0,1.52,0);
+ add(new THREE.SphereGeometry(.13,14,12),M(skin),0,1.67,0).scale.y=1.15;
+ const cap=add(new THREE.SphereGeometry(.14,14,10,0,Math.PI*2,0,Math.PI*.55),M(hair),0,1.68,-.015);cap.scale.y=1.15;cap.rotation.x=-.45;
+ [-.045,.045].forEach(x=>{add(new THREE.SphereGeometry(.024,8,8),M(0xffffff),x,1.685,.112);add(new THREE.SphereGeometry(.012,6,6),M(0x111111),x,1.685,.134);add(new THREE.BoxGeometry(.05,.012,.02),M(hair),x,1.72,.118)});
+ add(new THREE.BoxGeometry(.055,.012,.02),M(0x7a3b36),0,1.615,.115);add(new THREE.SphereGeometry(.022,6,6),M(skin),0,1.655,.128);
+ const leg=x=>{const g=new THREE.Group();g.position.set(x,.84,0);m.add(g);
+  add(new C(.115,.1,.3,10),M(shorts),0,-.12,0,g);add(new C(.075,.07,.22,10),M(skin),0,-.38,0,g);
+  add(new C(.078,.066,.32,10),M(sock),0,-.65,0,g);add(new THREE.BoxGeometry(.13,.08,.28),M(0x111111),0,-.84,.05,g);return g};
+ const arm=x=>{const g=new THREE.Group();g.position.set(x,1.4,0);m.add(g);
+  add(new C(.08,.075,.2,10),M(body),0,-.1,0,g);add(new C(.055,.05,.4,10),M(skin),0,-.4,0,g);
+  add(new THREE.SphereGeometry(.07,8,8),M(gk?0xffffff:skin),0,-.63,0,g);return g};
+ m.L=leg(-.1);m.R=leg(.1);m.AL=arm(-.34);m.AR=arm(.34);
+ const sh=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),shadowM);sh.rotation.x=-Math.PI/2;sh.position.y=.02;m.add(sh);S.add(m);return m}
+function anim(p,dt){const m=p.m,b=ball.position;m.position.set(p.x,0,p.z);const s=Math.hypot(p.vx,p.vz);
+ const ta=s>.5?Math.atan2(p.vx,p.vz):Math.atan2(b.x-p.x,b.z-p.z);let d=ta-m.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.rotation.y+=d*Math.min(1,dt*10);
+ p.ph=(p.ph||0)+s*dt*1.25;const a=Math.sin(p.ph)*Math.min(1,s/5)*.9,k=clamp((p.cd-.2)*7,0,1);
+ m.L.rotation.x=a;m.R.rotation.x=-a-k*1.4;m.AL.rotation.x=-a*.8;m.AR.rotation.x=a*.8;
+ if(p.gk&&p.cd>.3)m.AL.rotation.x=m.AR.rotation.x=-2.6;
+ m.position.y=Math.abs(Math.sin(p.ph))*.05*Math.min(1,s/5)}
+function player(team,i,col,id){const gk=i===2,m=mkPlayer(gk?(team?"#8e44ad":"#f5a300"):col,gk?"#222222":SH[id],[10,7,1][i],gk);
+ if(!team){const c=new THREE.Mesh(new THREE.ConeGeometry(.17,.3,4),new THREE.MeshBasicMaterial({color:0x35d6ff}));c.rotation.x=Math.PI;c.position.y=2.25;m.add(c)}
  return{team,i,gk,m,col,x:0,z:0,vx:0,vz:0,cd:0}}
 const D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),B=()=>ball.position;
 const inBox=p=>B().x*(p.team?1:-1)>=22&&Math.abs(B().z)<=10;
-function ui(h){$("ui").innerHTML=h;$("ui").hidden=false}
-function menu(){state="menu";ui("<h1>Pocket Cup 2026</h1><p>Pick a nation and win three knockout matches.</p>"+T.map((t,i)=>`<button onclick="pick(${i})">${t.n} ${t.r}</button>`).join(""))}
+function ui(h){$("ui").innerHTML=`<div class="card">${h}</div>`;$("ui").hidden=false}
+const FL="🇦🇷 🇫🇷 🇪🇸 🇧🇷 🏴󠁧󠁢󠁥󠁮󠁧󠁿 🇵🇹 🇩🇪 🇳🇱 🇧🇪 🇭🇷 🇲🇦 🇺🇾 🇨🇴 🇯🇵 🇺🇸 🇲🇽 🇨🇭 🇳🇴 🇸🇳 🇰🇷 🇪🇨 🇦🇹 🇨🇦 🇦🇺 🇮🇷 🇪🇬 🇨🇮 🇩🇿 🏴󠁧󠁢󠁳󠁣󠁴󠁿 🇵🇾 🇸🇦 🇬🇭 🇹🇳 🇵🇦 🇳🇿 🇺🇿 🇯🇴 🇿🇦 🇨🇻 🇶🇦 🇭🇹".split(" ");
+const SH="fff fff fc0 093 126 046 111 126 111 d12 063 111 139 fff 126 fff fff 126 083 111 139 fff fff 053 173 111 fff 073 fff 139 fff 111 fff 139 111 18d c12 063 fff fff d13".split(" ").map(h=>"#"+[...h].map(a=>a+a).join(""));
+let diff=1;const DIFF=[["Easy",.82],["Normal",.97],["Hard",1.1]];
+function menu(){state="menu";ui(`<h1>Pocket Cup 2026</h1><p>Pick a nation and win an eight-team knockout: quarter-final, semi-final, final. Every match is 3v3 in first person. Press E to switch player.</p><p>Opponents: ${DIFF.map((d,i)=>`<button class="go ${i===diff?"":"alt"}" onclick="diff=${i};menu()">${d[0]}</button>`).join("")}</p><div class="grid">${T.map((t,i)=>`<button onclick="pick(${i})"><span class="f">${FL[i]}</span><b>${t.n}</b><i>Rating ${t.r}</i></button>`).join("")}</div>`)}
 function pick(i){user=i;round=0;alive=T.map((_,j)=>j).filter(j=>j!==i).sort(()=>rnd()-.5).slice(0,3);next()}
 function next(){state="menu";ui(`<h2>${RN[round]}</h2><p>${T[user].n} v ${T[alive[round]].n}</p><button onclick="start()">Kick off</button><button onclick="menu()">Change team</button>`)}
 function start(){P.forEach(p=>S.remove(p.m));P=[];const o=alive[round];
- for(let t=0;t<2;t++){let c=T[t?o:user].c;if(t&&c===T[user].c)c="#222222";for(let i=0;i<3;i++){const p=player(t,i,c);p.sp=4.6+T[t?o:user].r*.03;P.push(p)}}
+ for(let t=0;t<2;t++){let c=T[t?o:user].c;if(t&&c===T[user].c)c="#222222";for(let i=0;i<3;i++){const p=player(t,i,c,t?o:user);p.sp=(4.6+T[t?o:user].r*.03)*(t?DIFF[diff][1]:1);P.push(p)}}
  G={t:0,sc:[0,0],wait:0};$("ui").hidden=true;H=P[0];reset();try{$("c").requestPointerLock()}catch(e){}}
 function reset(){const at=[[-1.6,0],[-12,7],[-28,0],[6.5,1],[12,-7],[28,0]];
  P.forEach((p,i)=>Object.assign(p,{x:at[i][0],z:at[i][1],vx:0,vz:0,cd:.6}));
@@ -151,7 +192,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
  R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
  if(!paused){if(state==="play")update(dt);else if(state==="goal"){G.wait-=dt;if(G.wait<=0){if(G.t>=100&&G.sc[0]!==G.sc[1])end();else reset()}}}
  const x=$("rc").getContext("2d");x.clearRect(0,0,150,100);
- if(G&&H){for(const p of P){p.m.position.set(p.x,0,p.z);p.m.rotation.y=Math.atan2(B().x-p.x,B().z-p.z);p.m.visible=p!==H}
+ if(G&&H){for(const p of P){anim(p,paused?0:dt);p.m.visible=p!==H}
   cam.position.set(H.x,1.7,H.z);cam.rotation.set(tilt,yaw,0);
   $("sb").textContent=`${T[user].n} ${G.sc[0]} – ${G.sc[1]} ${T[alive[round]].n}  ${G.t<100?Math.floor(G.t*.9)+"’":"Golden goal"}`;
   if(state==="play")$("msg").textContent=paused?"Paused":"";
