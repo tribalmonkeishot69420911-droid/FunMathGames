@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CHATFLASH</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2218%22%20fill%3D%22%23fffc00%22/%3E%3Cpath%20d%3D%22M58%208%2022%2056h23l-6%2036%2039-52H53z%22%20fill%3D%22%23000%22/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2218%22%20fill%3D%22%23fffc00%22/%3E%3Cpath%20d%3D%22M58%208%2022%2056h23l-6%2036%2039-52H53z%22%20fill%3D%22%23000%22/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111;color:#eee;font-family:Arial,sans-serif;max-width:480px;margin:auto;height:100dvh;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+section{flex:1;display:flex;flex-direction:column;min-height:0;padding:12px;gap:10px}
+input,button{font:inherit;padding:12px;border-radius:10px;border:0;min-width:0}
+input{background:#262626;color:#fff;flex:1}
+button{background:#fffc00;color:#000;font-weight:bold;cursor:pointer}
+.list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.row{background:#222;color:#fff;text-align:left;font-weight:normal}
+.bar{display:flex;gap:8px;align-items:center}
+.msg{padding:10px 14px;border-radius:14px;background:#333;align-self:flex-start;max-width:80%;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:#0a84ff}
+small{color:#999}
+#view{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#view img{max-width:100%;max-height:90%}
+</style></head><body>
+<section id="start">
+<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2218%22%20fill%3D%22%23fffc00%22/%3E%3Cpath%20d%3D%22M58%208%2022%2056h23l-6%2036%2039-52H53z%22%20fill%3D%22%23000%22/%3E%3C/svg%3E" alt="" width="120" height="120" style="align-self:center;margin-top:24px">
+<h1 style="text-align:center;color:#fffc00">CHATFLASH</h1>
+<input id="nick" maxlength="20" placeholder="Pick a nickname" style="flex:none">
+<button id="go">Start</button>
+<small>No accounts. Strangers can message you, so don’t share your real name, school, address or photos of yourself.</small>
+</section>
+<section id="home" hidden>
+<small id="status">Connecting…</small>
+<input id="search" placeholder="Search names" style="flex:none">
+<div class="list" id="people"></div>
+</section>
+<section id="chat" hidden>
+<div class="bar"><button id="back">Back</button><b id="who" style="flex:1"></b><button id="block">Block</button></div>
+<div class="list" id="log"></div>
+<div class="bar"><button id="cam">📷</button><input id="text" maxlength="500" placeholder="Message"><button id="send">Send</button></div>
+<input id="file" type="file" accept="image/*" capture="environment" hidden>
+</section>
+<div id="view" hidden><img alt="Snap"><p>Tap to close</p></div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),APP="snapnick-v1-q7x2",enc=new TextEncoder(),dec=new TextDecoder();
+const b64=b=>{let s="";new Uint8Array(b).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const EC={name:"ECDH",namedCurve:"P-256"};
+let client,keys,me,open=null,timer;
+const people=new Map(),chats=new Map(),blocked=new Set();
+
+async function idOf(pub){const h=await crypto.subtle.digest("SHA-256",unb64(pub));return [...new Uint8Array(h)].slice(0,12).map(n=>n.toString(16).padStart(2,"0")).join("")}
+
+async function start(){
+ const name=$("nick").value.trim();if(!name||client)return;
+ keys=await crypto.subtle.generateKey(EC,false,["deriveKey"]);
+ const pub=b64(await crypto.subtle.exportKey("raw",keys.publicKey));
+ me={id:await idOf(pub),name,pub};
+ $("start").hidden=true;$("home").hidden=false;
+ client=mqtt.connect("wss://broker.emqx.io:8084/mqtt",{keepalive:30,will:{topic:APP+"/bye",payload:me.id}});
+ client.on("connect",()=>{client.subscribe([APP+"/here",APP+"/bye",APP+"/dm/"+me.id],announce);$("status").textContent="You are "+name+" (online)"});
+ client.on("close",()=>$("status").textContent="Reconnecting…");
+ client.on("message",receive);
+ setInterval(()=>{announce();for(const[id,p]of people)if(Date.now()-p.seen>75000)people.delete(id);draw()},5000);
+}
+const announce=()=>client.publish(APP+"/here",JSON.stringify(me));
+
+async function receive(topic,raw){
+ try{
+  if(topic===APP+"/bye"){people.delete(raw.toString());return draw()}
+  const d=JSON.parse(raw.toString());
+  if(topic===APP+"/here"){
+   if(d.id===me.id||typeof d.name!=="string"||await idOf(d.pub)!==d.id)return;
+   let p=people.get(d.id);
+   if(!p){const theirs=await crypto.subtle.importKey("raw",unb64(d.pub),EC,false,[]);
+    p={id:d.id,name:d.name.slice(0,20),key:await crypto.subtle.deriveKey({name:"ECDH",public:theirs},keys.privateKey,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])};
+    people.set(d.id,p);announce()}
+   p.seen=Date.now();return draw();
+  }
+  const p=people.get(d.from);if(!p||blocked.has(p.id))return;
+  const m=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(d.iv)},p.key,unb64(d.data))));
+  if(m.img&&!/^data:image\/jpeg;base64,/.test(m.img))return;
+  add(p,{text:String(m.text||"").slice(0,500),img:m.img,unread:open!==p.id});
+ }catch(e){console.warn(e)}
+}
+
+async function sendTo(m){
+ const p=people.get(open);if(!p)return alert("They’ve gone offline.");
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},p.key,enc.encode(JSON.stringify(m)));
+ client.publish(APP+"/dm/"+p.id,JSON.stringify({from:me.id,iv:b64(iv),data:b64(data)}));
+ add(p,{...m,mine:true});
+}
+function add(p,m){
+ if(!chats.has(p.id))chats.set(p.id,{name:p.name,list:[]});
+ chats.get(p.id).list.push(m);draw();if(open===p.id)drawLog();
+}
+
+// lower number = closer match
+function score(name,q){
+ name=name.toLowerCase();if(name.includes(q))return 0;
+ let row=[...Array(q.length+1).keys()];
+ for(const c of name){let prev=row[0];row[0]++;for(let j=1;j<=q.length;j++){const t=row[j];row[j]=Math.min(t+1,row[j-1]+1,prev+(c!==q[j-1]));prev=t}}
+ return row[q.length]<=Math.max(1,q.length/3|0)?row[q.length]:99;
+}
+function draw(){
+ const q=$("search").value.trim().toLowerCase();
+ let found=q?[...people.values()].map(p=>[score(p.name,q),p]).filter(a=>a[0]<99).sort((a,b)=>a[0]-b[0]).map(a=>a[1])
+  :[...chats].map(([id,c])=>people.get(id)||{id,name:c.name,gone:true});
+ found=found.filter(p=>!blocked.has(p.id));
+ $("people").replaceChildren(...found.map(p=>{
+  const b=document.createElement("button"),n=chats.get(p.id)?.list.filter(m=>m.unread).length;
+  b.className="row";b.textContent=p.name+" #"+p.id.slice(0,4)+(p.gone?" (offline)":" 🟢")+(n?"  • "+n+" new":"");
+  b.onclick=()=>show(p);return b}));
+ if(!found.length)$("people").textContent=q?"Nobody online with a name like that.":"Search a name to start chatting.";
+}
+function show(p){open=p.id;$("who").textContent=p.name+" #"+p.id.slice(0,4);$("home").hidden=true;$("chat").hidden=false;drawLog()}
+function drawLog(){
+ const list=chats.get(open)?.list||[];
+ $("log").replaceChildren(...list.map(m=>{
+  m.unread=false;
+  const el=document.createElement(m.img&&!m.mine&&!m.opened?"button":"div");el.className="msg"+(m.mine?" me":"");
+  if(m.img){el.textContent=m.mine?"📷 Snap sent":m.opened?"📷 Opened":"📷 Tap to view snap";
+   if(!m.mine&&!m.opened)el.onclick=()=>view(m)}
+  else el.textContent=m.text;
+  return el}));
+ $("log").scrollTop=$("log").scrollHeight;
+}
+function view(m){$("view").querySelector("img").src=m.img;$("view").hidden=false;m.opened=true;m.img=true;drawLog();timer=setTimeout(close,8000)}
+function close(){clearTimeout(timer);$("view").hidden=true;$("view").querySelector("img").removeAttribute("src")}
+function sendText(){const text=$("text").value.trim();if(text){sendTo({text});$("text").value=""}}
+
+$("go").onclick=start;
+$("nick").onkeydown=e=>{if(e.key==="Enter")start()};
+$("search").oninput=draw;
+$("send").onclick=sendText;
+$("text").onkeydown=e=>{if(e.key==="Enter")sendText()};
+$("back").onclick=()=>{open=null;$("chat").hidden=true;$("home").hidden=false;draw()};
+$("block").onclick=()=>{blocked.add(open);chats.delete(open);$("back").onclick()};
+$("view").onclick=close;
+$("cam").onclick=()=>$("file").click();
+$("file").onchange=async()=>{
+ const f=$("file").files[0];$("file").value="";if(!f)return;
+ const bmp=await createImageBitmap(f),k=Math.min(1,720/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");
+ c.width=bmp.width*k;c.height=bmp.height*k;c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+ sendTo({img:c.toDataURL("image/jpeg",.6)});
+};
+addEventListener("pagehide",()=>client&&client.publish(APP+"/bye",me.id));
+</script>
+</body></html>
