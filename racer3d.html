@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Highway Racer 3D</title>
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:"Trebuchet MS",system-ui,sans-serif;color:#f5ecd2}
+canvas{display:block}
+#back{position:fixed;top:12px;left:12px;z-index:5;color:#f0b400;font-weight:800;text-decoration:none;background:rgba(0,0,0,.5);padding:8px 14px;border-radius:14px}
+#hud{position:fixed;top:12px;right:16px;z-index:5;font-size:22px;font-weight:800;text-shadow:0 2px 4px #000}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:28px;font-weight:800;text-shadow:0 2px 6px #000;z-index:4;pointer-events:none;white-space:pre-line}
+</style></head><body>
+<a id="back" href="index.html">← Games</a><div id="hud"></div><div id="msg">HIGHWAY RACER
+Left/Right or A/D to steer · Up = boost · Down = brake
+Touch: tap left or right side of the screen
+Press Space or tap to start</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const hud=document.getElementById('hud'),msg=document.getElementById('msg');
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x87ceeb);S.fog=new THREE.Fog(0x87ceeb,60,210);
+const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,300);
+S.add(new THREE.HemisphereLight(0xffffff,0x557744,1.1));const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(10,20,10);S.add(sun);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+const M=(c,e)=>new THREE.MeshStandardMaterial({color:c,emissive:e||0,roughness:.55});
+function mkCar(col){const g=new THREE.Group();
+const b=new THREE.Mesh(new THREE.BoxGeometry(1.8,.6,4),M(col));b.position.y=.65;g.add(b);
+const c=new THREE.Mesh(new THREE.BoxGeometry(1.5,.5,2),M(0x1b2733));c.position.set(0,1.2,.2);g.add(c);
+const wg=new THREE.CylinderGeometry(.38,.38,.3,14);wg.rotateZ(Math.PI/2);
+for(const sx of[-.95,.95])for(const z of[-1.3,1.3]){const w=new THREE.Mesh(wg,M(0x111111));w.position.set(sx,.38,z);g.add(w)}
+for(const sx of[-.6,.6]){const t=new THREE.Mesh(new THREE.BoxGeometry(.4,.2,.05),M(0xff0000,0xff0000));t.position.set(sx,.7,2.02);g.add(t);
+const h=new THREE.Mesh(new THREE.BoxGeometry(.4,.2,.05),M(0xffffcc,0xffffaa));h.position.set(sx,.7,-2.02);g.add(h)}
+S.add(g);return g}
+// world
+const grass=new THREE.Mesh(new THREE.PlaneGeometry(400,600),M(0x3f8f3f));grass.rotation.x=-Math.PI/2;grass.position.set(0,-.2,-150);S.add(grass);
+const road=new THREE.Mesh(new THREE.BoxGeometry(12,.2,420),M(0x33363b));road.position.set(0,-.1,-180);S.add(road);
+for(const x of[-5.8,5.8]){const l=new THREE.Mesh(new THREE.BoxGeometry(.25,.02,420),M(0xffffff,0x888888));l.position.set(x,.01,-180);S.add(l)}
+const dashes=[],trees=[];
+for(const x of[-3,0,3])for(let i=0;i<20;i++){const d=new THREE.Mesh(new THREE.BoxGeometry(.2,.02,4),M(0xffffff,0x888888));d.position.set(x,.01,10-i*10);S.add(d);dashes.push(d)}
+for(let i=0;i<14;i++)for(const s of[-1,1]){const g=new THREE.Group(),tr=new THREE.Mesh(new THREE.CylinderGeometry(.3,.4,2,6),M(0x6b4423)),lf=new THREE.Mesh(new THREE.ConeGeometry(1.6,4,8),M(0x1f6b2a));
+tr.position.y=1;lf.position.y=4;g.add(tr,lf);g.position.set(s*(8+Math.random()*8),0,10-i*14);S.add(g);trees.push(g)}
+const car=mkCar(0xe74c3c);
+const COLS=[0x3498db,0xf1c40f,0x9b59b6,0x2ecc71,0xecf0f1,0xe67e22,0x1abc9c],LX=[-4.5,-1.5,1.5,4.5];
+let px,vx,speed,dist,alive=false,started=false,diedAt=0,spT,shake=0,best=0;
+const traffic=[],keys={};
+try{best=+localStorage.getItem('hr_best')||0}catch(e){}
+const score=()=>Math.floor(dist/10);
+function reset(){traffic.forEach(t=>S.remove(t.g));traffic.length=0;px=0;vx=0;speed=18;dist=0;spT=1;shake=0;alive=true}
+function begin(){reset();started=true;msg.textContent=''}
+function die(){alive=false;diedAt=performance.now();shake=1;const sc=score();if(sc>best){best=sc;try{localStorage.setItem('hr_best',best)}catch(e){}}
+msg.textContent='CRASH!\nScore '+sc+'   Best '+best+'\nPress space or tap to retry'}
+function spawnCar(){const l=Math.random()*4|0,x=LX[l];if(traffic.some(t=>t.x==x&&t.g.position.z<-140))return;
+const g=mkCar(COLS[Math.random()*COLS.length|0]);g.position.set(x,0,-175);traffic.push({g,x,spd:10+Math.random()*10})}
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if(k.startsWith('arrow')||k==' ')e.preventDefault();
+if((k==' '||k=='enter')&&(!started||!alive)&&performance.now()-diedAt>500)begin()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function tch(e){const t=e.touches[0];keys.arrowleft=keys.arrowright=false;if(t){if(t.clientX<innerWidth/2)keys.arrowleft=true;else keys.arrowright=true}}
+addEventListener('touchstart',e=>{if((!started||!alive)&&performance.now()-diedAt>500)begin();tch(e)});addEventListener('touchmove',tch);addEventListener('touchend',tch);
+reset();
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+const run=started&&alive;
+if(run){
+const maxS=Math.min(85,45+dist/70),brake=keys.arrowdown||keys.s;
+speed+=(brake?-35:(speed<maxS?((keys.arrowup||keys.w)?16:8):0))*dt;speed=Math.max(14,speed);
+const tv=((keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0))*10;vx+=(tv-vx)*Math.min(1,dt*8);
+px=Math.max(-5,Math.min(5,px+vx*dt));dist+=speed*dt;
+spT-=dt;if(spT<=0){spawnCar();spT=Math.max(.45,1.1-speed/110)+Math.random()*.4}
+for(let i=traffic.length-1;i>=0;i--){const t=traffic[i],z=t.g.position.z+=(speed-t.spd)*dt;
+if(Math.abs(z)<3.7&&Math.abs(t.x-px)<1.65){die()}
+if(z>14||z<-240){S.remove(t.g);traffic.splice(i,1)}}
+hud.textContent='Score '+score()+'   '+Math.round(speed*3.2)+' km/h   Best '+best}
+const v=run?speed:(started?0:12);
+dashes.forEach(d=>{d.position.z+=v*dt;if(d.position.z>15)d.position.z-=200});
+trees.forEach(t=>{t.position.z+=v*dt;if(t.position.z>15)t.position.z-=196});
+car.position.x=px;car.rotation.y=-vx*.03;shake=Math.max(0,shake-dt*1.5);
+cam.fov=65+(run?speed*.15:0);cam.updateProjectionMatrix();
+cam.position.set(px*.6+(Math.random()-.5)*shake,3.4+(Math.random()-.5)*shake,7.5);cam.lookAt(px*.4,1,-12);
+R.render(S,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
