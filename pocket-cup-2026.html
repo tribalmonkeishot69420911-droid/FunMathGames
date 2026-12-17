@@ -16,6 +16,7 @@ canvas#c{display:block;width:100%;height:100%}
 #sb small{display:block;font-size:12px;font-weight:400;opacity:.8}
 #msg{position:absolute;top:34%;width:100%;text-align:center;font-size:clamp(32px,7vw,76px);font-weight:900;letter-spacing:.02em}
 #rc{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top,0px));border-radius:6px}
+#who{position:absolute;bottom:calc(34px + env(safe-area-inset-bottom,0px));width:100%;text-align:center;font-size:18px;font-weight:700;color:#8fe9ff}
 #cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border:2px solid rgba(255,255,255,.8);border-radius:50%}
 #help{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:100%;text-align:center;font-size:12px;opacity:.85}
 #ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,14,9,.72);padding:12px;overflow:auto}
@@ -38,8 +39,8 @@ p{color:var(--mut);margin:6px 0 14px;line-height:1.45}
 <canvas id="c"></canvas>
 <div id="hud" class="off">
  <div id="sb"></div><canvas id="rc" width="160" height="108"></canvas>
- <div id="cross"></div><div id="msg"></div>
- <div id="help">WASD move · Shift sprint · Mouse aim · Click shoot · Space or right-click pass · P pause · Arrow keys turn if the mouse isn’t captured</div>
+ <div id="cross"></div><div id="msg"></div><div id="who"></div>
+ <div id="help">WASD move · Shift sprint · Mouse aim · Click shoot · Space or right-click pass · Q switch player · P pause · Arrow keys turn if the mouse isn’t captured</div>
 </div>
 <div id="ui"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -53,40 +54,81 @@ const pois=l=>{let L=Math.exp(-l),k=0,p=1;do{k++;p*=rnd()}while(p>L);return k-1}
 
 /* ---------- 3D scene ---------- */
 const c=$("c"),R=new THREE.WebGLRenderer({canvas:c,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
-const S=new THREE.Scene();S.background=new THREE.Color(0x86b9ea);S.fog=new THREE.Fog(0x86b9ea,70,170);
+const ANI=Math.min(8,R.capabilities.getMaxAnisotropy());
+function tex(w,h,draw,rx,ry){const k=document.createElement("canvas");k.width=w;k.height=h;draw(k.getContext("2d"),w,h);const t=new THREE.CanvasTexture(k);t.anisotropy=ANI;if(rx){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry)}return t}
+const speckle=(x,w,h,n,cols,sw,sh)=>{for(let i=0;i<n;i++){x.fillStyle=cols[rnd()*cols.length|0];x.fillRect(rnd()*w,rnd()*h,sw,sh)}};
+const BLADES=["rgba(255,255,200,.10)","rgba(0,40,0,.16)","rgba(150,220,90,.14)","rgba(0,0,0,.08)"];
+const S=new THREE.Scene();S.fog=new THREE.Fog(0xbcd8ef,80,190);
+S.background=tex(8,512,(x,w,h)=>{const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,"#2f6fc4");g.addColorStop(.55,"#bcd8ef");g.addColorStop(1,"#bcd8ef");x.fillStyle=g;x.fillRect(0,0,w,h)});
 const cam=new THREE.PerspectiveCamera(78,1,.1,300);cam.rotation.order="YXZ";
-S.add(new THREE.HemisphereLight(0xffffff,0x3f7a3a,.95));const sun=new THREE.DirectionalLight(0xffffff,.55);sun.position.set(20,40,10);S.add(sun);
-const pc=document.createElement("canvas");pc.width=1200;pc.height=800;let g=pc.getContext("2d");
-for(let i=0;i<12;i++){g.fillStyle=i%2?"#2d8a38":"#349a40";g.fillRect(i*100,0,100,800)}
-g.strokeStyle="#fff";g.lineWidth=4;g.strokeRect(2,2,1196,796);g.beginPath();g.moveTo(600,0);g.lineTo(600,800);g.stroke();
-g.beginPath();g.arc(600,400,120,0,7);g.stroke();g.strokeRect(2,200,160,400);g.strokeRect(1038,200,160,400);g.strokeRect(2,300,60,200);g.strokeRect(1138,300,60,200);
-const pitch3=new THREE.Mesh(new THREE.PlaneGeometry(60,40),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(pc)}));pitch3.rotation.x=-Math.PI/2;S.add(pitch3);
-const out=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x2a6e2e}));out.rotation.x=-Math.PI/2;out.position.y=-.02;S.add(out);
-const cc=document.createElement("canvas");cc.width=256;cc.height=64;g=cc.getContext("2d");g.fillStyle="#222";g.fillRect(0,0,256,64);
-for(let i=0;i<900;i++){g.fillStyle=`hsl(${rnd()*360},60%,${40+rnd()*30}%)`;g.fillRect(rnd()*256,rnd()*64,3,3)}
-const ct=new THREE.CanvasTexture(cc);ct.wrapS=ct.wrapT=THREE.RepeatWrapping;ct.repeat.set(6,1);const cm=new THREE.MeshLambertMaterial({map:ct});
-[[0,-25,70,50],[0,25,70,50],[-38,0,4,50],[38,0,4,50]].forEach(([x,z,w,d],i)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(i<2?w:4,7,i<2?4:d),cm);b.position.set(x,3.5,z);S.add(b)});
-const wm=new THREE.MeshBasicMaterial({color:0xffffff});
-[-1,1].forEach(s=>{const x=s*30;[-3.5,3.5].forEach(z=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,2.4),wm);p.position.set(x,1.2,z);S.add(p)});
- const bar=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,7.2),wm);bar.rotation.x=Math.PI/2;bar.position.set(x,2.4,0);S.add(bar);
- const net=new THREE.Mesh(new THREE.BoxGeometry(3,2.4,7),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.35}));net.position.set(x+s*1.5,1.2,0);S.add(net)});
-const bc=document.createElement("canvas");bc.width=128;bc.height=64;g=bc.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,128,64);g.fillStyle="#222";for(let i=0;i<8;i++){g.beginPath();g.arc(8+i*16,i%2?18:46,7,0,7);g.fill()}
-const ballM=new THREE.Mesh(new THREE.SphereGeometry(.3,20,14),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(bc)}));S.add(ballM);
-const shadowM=new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.3});
-const bsh=new THREE.Mesh(new THREE.CircleGeometry(.3,14),shadowM);bsh.rotation.x=-Math.PI/2;S.add(bsh);
+S.add(new THREE.HemisphereLight(0xffffff,0x3f7a3a,.75));const sun=new THREE.DirectionalLight(0xfff2d8,.55);sun.position.set(20,40,10);S.add(sun);
+const flat=(w,h,mat,y)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);m.rotation.x=-Math.PI/2;m.position.y=y;S.add(m);return m};
+const lam=map=>new THREE.MeshLambertMaterial({map});
+// pitch: 2048x1366 px for 60x40 m
+flat(60,40,lam(tex(2048,1366,(x,w,h)=>{const u=w/60;for(let i=0;i<12;i++){x.fillStyle=i%2?"#276f2d":"#318236";x.fillRect(i*w/12,0,w/12+1,h)}
+ speckle(x,w,h,90000,BLADES,2,7);
+ for(const gx of [3*u,w-3*u]){const g=x.createRadialGradient(gx,h/2,0,gx,h/2,4*u);g.addColorStop(0,"rgba(150,120,60,.35)");g.addColorStop(1,"rgba(150,120,60,0)");x.fillStyle=g;x.fillRect(gx-4*u,h/2-4*u,8*u,8*u)}
+ x.strokeStyle=x.fillStyle="rgba(255,255,255,.92)";x.lineWidth=5;const L=(a,b,c2,d)=>x.strokeRect(a,b,c2,d),dot=(a,b)=>{x.beginPath();x.arc(a,b,7,0,7);x.fill()},arc=(a,b,r,s0,s1)=>{x.beginPath();x.arc(a,b,r,s0,s1);x.stroke()};
+ L(3,3,w-6,h-6);x.beginPath();x.moveTo(w/2,0);x.lineTo(w/2,h);x.stroke();arc(w/2,h/2,6*u,0,7);dot(w/2,h/2);
+ L(3,h/2-10*u,8*u,20*u);L(w-3-8*u,h/2-10*u,8*u,20*u);L(3,h/2-5*u,3*u,10*u);L(w-3-3*u,h/2-5*u,3*u,10*u);
+ dot(5.5*u,h/2);dot(w-5.5*u,h/2);arc(5.5*u,h/2,4*u,-.9,.9);arc(w-5.5*u,h/2,4*u,Math.PI-.9,Math.PI+.9);
+ arc(3,3,u,0,1.571);arc(w-3,3,u,1.571,3.142);arc(w-3,h-3,u,3.142,4.712);arc(3,h-3,u,4.712,6.283)})),0);
+flat(400,400,lam(tex(256,256,(x,w,h)=>{x.fillStyle="#2c742f";x.fillRect(0,0,w,h);speckle(x,w,h,2600,BLADES,2,5)},60,60)),-.02);
+// crowd: rows of seated fans
+const crowd=tex(1024,256,(x,w,h)=>{x.fillStyle="#2a2f3a";x.fillRect(0,0,w,h);const sk=["#f1c9a5","#d9a577","#b07a4f","#8a5a3b","#5e3b26"];
+ for(let row=0;row<9;row++){const y=8+row*28;x.fillStyle="#4a5263";x.fillRect(0,y+22,w,5);
+  for(let px=6;px<w-6;px+=15){if(rnd()<.08)continue;const jx=px+rnd()*3,jy=y+rnd()*4;x.fillStyle=`hsl(${rnd()*360},${45+rnd()*40}%,${35+rnd()*35}%)`;x.fillRect(jx-6,jy+9,12,14);
+   if(rnd()<.12){x.fillRect(jx-8,jy,3,12);x.fillRect(jx+5,jy,3,12)}
+   x.fillStyle=sk[rnd()*5|0];x.beginPath();x.arc(jx,jy+5,4.6,0,7);x.fill()}}},1,1);
+const boards=tex(2048,64,(x,w,h)=>{[["POCKET CUP 2026","#0b2a6b","#ffffff"],["GOAL RUSH","#f0b400","#1c1500"],["FIZZ COLA","#b3102b","#ffffff"],["KICK IT","#0a6b3a","#ffffff"]].forEach(([t,bg,fg],i)=>{x.fillStyle=bg;x.fillRect(i*512,0,512,h);x.fillStyle=fg;x.font="bold 40px Arial";x.textAlign="center";x.textBaseline="middle";x.fillText(t,i*512+256,34)})});
+const concrete=new THREE.MeshLambertMaterial({color:0x6b7280});
+function stand(len,x,z,ry){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;S.add(g);
+ const t=crowd.clone();t.wrapS=THREE.RepeatWrapping;t.repeat.set(len/28,1);t.needsUpdate=true;
+ const face=new THREE.Mesh(new THREE.PlaneGeometry(len,11.3),lam(t));face.position.set(0,5.4,-4);face.rotation.x=-.78;g.add(face);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(len,10.5,.5),concrete);back.position.set(0,5.2,-8.3);g.add(back);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(len,.3,6),new THREE.MeshLambertMaterial({color:0xdfe5ee}));roof.position.set(0,12,-7);g.add(roof);
+ const bt=boards.clone();bt.wrapS=THREE.RepeatWrapping;bt.repeat.set(len/32,1);bt.needsUpdate=true;
+ const bd=new THREE.Mesh(new THREE.PlaneGeometry(len,1),new THREE.MeshBasicMaterial({map:bt}));bd.position.set(0,.55,.6);g.add(bd)}
+stand(68,0,-22.5,0);stand(68,0,22.5,Math.PI);stand(44,-35.5,0,Math.PI/2);stand(44,35.5,0,-Math.PI/2);
+[[-38,-27],[38,-27],[-38,27],[38,27]].forEach(([x,z])=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,22),concrete);p.position.set(x,11,z);S.add(p);
+ const l=new THREE.Mesh(new THREE.BoxGeometry(4,2,.6),new THREE.MeshBasicMaterial({color:0xfffbe0}));l.position.set(x,22.5,z);l.lookAt(0,0,0);S.add(l)});
+// goals with a see-through net
+const wm=new THREE.MeshLambertMaterial({color:0xffffff});
+const netMat=(rx,ry)=>new THREE.MeshBasicMaterial({map:tex(64,64,x=>{x.strokeStyle="rgba(255,255,255,.85)";x.lineWidth=3;x.strokeRect(0,0,64,64)},rx,ry),transparent:true,side:THREE.DoubleSide,depthWrite:false});
+[-1,1].forEach(s=>{const x=s*30,post=(px,py,pz,len,rx)=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,len,12),wm);p.position.set(px,py,pz);p.rotation.x=rx||0;S.add(p)};
+ post(x,1.2,-3.5,2.4);post(x,1.2,3.5,2.4);post(x,2.4,0,7.2,Math.PI/2);
+ const net=(w,h,mat,px,py,pz,rx,ry)=>{const n=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);n.position.set(px,py,pz);n.rotation.set(rx,ry,0);S.add(n)};
+ net(7,2.4,netMat(28,10),x+s*3,1.2,0,0,Math.PI/2);net(3,7,netMat(12,28),x+s*1.5,2.4,0,-Math.PI/2,0);
+ for(const z of [-3.5,3.5])net(3,2.4,netMat(12,10),x+s*1.5,1.2,z,0,0)});
+// ball: black pentagons, white hexagons and seams
+const ballTex=tex(512,256,(x,w,h)=>{const P=(1+Math.sqrt(5))/2,n=v=>{const l=Math.hypot(...v);return v.map(a=>a/l)},V=[],F=[];
+ for(const a of [-1,1])for(const b of [-P,P]){V.push(n([0,a,b]),n([a,b,0]),n([b,0,a]))}
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],near=(a,b)=>dot(a,b)>.4&&dot(a,b)<.5;
+ for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)for(let k=j+1;k<12;k++)if(near(V[i],V[j])&&near(V[j],V[k])&&near(V[i],V[k]))F.push(n([0,1,2].map(d=>V[i][d]+V[j][d]+V[k][d])));
+ const C=V.map(v=>[v,1,1]).concat(F.map(v=>[v,0,.975])),img=x.createImageData(w,h);
+ for(let py=0;py<h;py++){const th=(py+.5)/h*Math.PI;for(let px=0;px<w;px++){const ph=(px+.5)/w*2*Math.PI,v=[-Math.cos(ph)*Math.sin(th),Math.cos(th),Math.sin(ph)*Math.sin(th)];let b=9,s=9,black=0;
+   for(const[u,k,wt] of C){const d=Math.acos(clamp(dot(u,v),-1,1))*wt;if(d<b){s=b;b=d;black=k}else if(d<s)s=d}
+   const col=s-b<.025?90:black?28:245,o=(py*w+px)*4;img.data[o]=img.data[o+1]=img.data[o+2]=col;img.data[o+3]=255}}
+ x.putImageData(img,0,0)});
+const ballM=new THREE.Mesh(new THREE.SphereGeometry(.3,32,22),new THREE.MeshPhongMaterial({map:ballTex,shininess:40}));S.add(ballM);
+const shadowM=new THREE.MeshBasicMaterial({map:tex(64,64,x=>{const g=x.createRadialGradient(32,32,4,32,32,32);g.addColorStop(0,"rgba(0,0,0,.55)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,64,64)}),transparent:true,depthWrite:false});
+const bsh=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),shadowM);bsh.rotation.x=-Math.PI/2;S.add(bsh);
 const world=new THREE.Group();S.add(world);
 const skins=["#f1c9a5","#d9a577","#b07a4f","#8a5a3b","#5e3b26"],hairs=["#111111","#2b1b10","#5a3a1c","#c9a24a","#222222"];
 function numTex(n,col){const k=document.createElement("canvas");k.width=k.height=64;const x=k.getContext("2d");x.fillStyle=col;x.font="bold 46px Arial";x.textAlign="center";x.textBaseline="middle";x.fillText(n,32,34);return new THREE.CanvasTexture(k)}
 function mkPlayer(body,shorts,num,gk){
- const M=c=>new THREE.MeshLambertMaterial({color:c}),m=new THREE.Group(),skin=skins[rnd()*5|0],hair=hairs[rnd()*5|0],sock=gk?shorts:body,lum=hexRGB(body).reduce((a,v)=>a+v,0)>380;
+ const M=c=>new THREE.MeshLambertMaterial({color:c}),kit=new THREE.MeshLambertMaterial({map:tex(256,128,(x,w,h)=>{x.fillStyle=body;x.fillRect(0,0,w,h);
+  x.fillStyle="rgba(255,255,255,.13)";for(let i=0;i<8;i++)x.fillRect(i*32,0,14,h);speckle(x,w,h,1400,["rgba(0,0,0,.10)","rgba(255,255,255,.10)"],2,2);
+  const sd=x.createLinearGradient(0,0,0,h);sd.addColorStop(0,"rgba(0,0,0,0)");sd.addColorStop(1,"rgba(0,0,0,.25)");x.fillStyle=sd;x.fillRect(0,0,w,h);x.fillStyle=shorts;x.fillRect(0,0,w,9);x.fillRect(0,h-6,w,6)})}),m=new THREE.Group(),skin=skins[rnd()*5|0],hair=hairs[rnd()*5|0],sock=gk?shorts:body,lum=hexRGB(body).reduce((a,v)=>a+v,0)>380;
  const add=(g,mat,x,y,z,par)=>{const o=new THREE.Mesh(g,mat);o.position.set(x,y,z);(par||m).add(o);return o},C=THREE.CylinderGeometry;
- add(new C(.27,.21,.62,12),M(body),0,1.17,0).scale.z=.62;
+ add(new C(.27,.21,.62,20),kit,0,1.17,0).scale.z=.62;
  const nm=new THREE.Mesh(new THREE.PlaneGeometry(.3,.3),new THREE.MeshBasicMaterial({map:numTex(num,lum?"#111111":"#ffffff"),transparent:true}));nm.position.set(0,1.2,-.17);nm.rotation.y=Math.PI;m.add(nm);
  add(new C(.23,.24,.22,12),M(shorts),0,.88,0).scale.z=.65;
  add(new C(.05,.06,.1),M(skin),0,1.52,0);
  add(new THREE.SphereGeometry(.13,14,12),M(skin),0,1.67,0).scale.y=1.15;
  const cap=add(new THREE.SphereGeometry(.14,14,10,0,Math.PI*2,0,Math.PI*.55),M(hair),0,1.68,-.015);cap.scale.y=1.15;cap.rotation.x=-.45;
- [-.045,.045].forEach(x=>add(new THREE.SphereGeometry(.014,6,6),M(0x111111),x,1.68,.125));
+ [-.045,.045].forEach(x=>{add(new THREE.SphereGeometry(.024,8,8),M(0xffffff),x,1.685,.112);add(new THREE.SphereGeometry(.012,6,6),M(0x111111),x,1.685,.134);add(new THREE.BoxGeometry(.05,.012,.02),M(hair),x,1.72,.118)});
+ add(new THREE.BoxGeometry(.055,.012,.02),M(0x7a3b36),0,1.615,.115);add(new THREE.SphereGeometry(.022,6,6),M(skin),0,1.655,.128);
  const leg=x=>{const g=new THREE.Group();g.position.set(x,.84,0);m.add(g);
   add(new C(.115,.1,.3,10),M(shorts),0,-.12,0,g);add(new C(.075,.07,.22,10),M(skin),0,-.38,0,g);
   add(new C(.078,.066,.32,10),M(sock),0,-.65,0,g);add(new THREE.BoxGeometry(.13,.08,.28),M(0x111111),0,-.84,.05,g);return g};
@@ -94,7 +136,7 @@ function mkPlayer(body,shorts,num,gk){
   add(new C(.08,.075,.2,10),M(body),0,-.1,0,g);add(new C(.055,.05,.4,10),M(skin),0,-.4,0,g);
   add(new THREE.SphereGeometry(.07,8,8),M(gk?0xffffff:skin),0,-.63,0,g);return g};
  m.L=leg(-.1);m.R=leg(.1);m.AL=arm(-.34);m.AR=arm(.34);
- const sh=new THREE.Mesh(new THREE.CircleGeometry(.5,14),shadowM);sh.rotation.x=-Math.PI/2;sh.position.y=.02;m.add(sh);world.add(m);return m}
+ const sh=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),shadowM);sh.rotation.x=-Math.PI/2;sh.position.y=.02;m.add(sh);world.add(m);return m}
 function anim(p,dt){const m=p.mesh;m.position.set(p.x,0,p.z);const s=Math.hypot(p.vx,p.vz);
  const ta=s>.5?Math.atan2(p.vx,p.vz):Math.atan2(ball.x-p.x,ball.z-p.z);let d=ta-m.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.rotation.y+=d*Math.min(1,dt*10);
  p.ph=(p.ph||0)+s*dt*1.25;const a=Math.sin(p.ph)*Math.min(1,s/5)*.9,k=clamp((p.cd-.2)*7,0,1);
@@ -104,14 +146,15 @@ function anim(p,dt){const m=p.mesh;m.position.set(p.x,0,p.z);const s=Math.hypot(
 const hexRGB=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),cdist=(a,b)=>Math.hypot(...hexRGB(a).map((v,i)=>v-hexRGB(b)[i]));
 
 /* ---------- state ---------- */
-let G=null,H=null,state="menu",yaw=-Math.PI/2,pitch=0,paused=false,user=0,alive=[],round=0,hist=[];
+let diff=2,owner=null,lock=0,held=0,sw={t:0,x:0,z:0,yaw:0},flashT=0,G=null,H=null,state="menu",yaw=-Math.PI/2,pitch=0,paused=false,user=0,alive=[],round=0,hist=[];
+const DIFF=[{n:"Easy",sp:.82,think:.55,err:1.6,pow:.85},{n:"Normal",sp:.97,think:.28,err:.9,pow:1},{n:"Hard",sp:1.1,think:.1,err:.3,pow:1.12}],MATE={sp:1,think:.22,err:.8,pow:1};
 const ball={x:0,y:.3,z:0,vx:0,vy:0,vz:0},keys={},RN=["Quarter-final","Semi-final","Final"];
 const sbEl=$("sb"),msgEl=$("msg"),ui=$("ui"),hud=$("hud"),rc=$("rc");
 const show=h=>{ui.innerHTML=`<div class="card">${h}</div>`;ui.classList.remove("off");hud.classList.add("off")};
 const play=()=>{ui.classList.add("off");hud.classList.remove("off")};
 const say=t=>msgEl.textContent=t;
 
-function menu(){state="menu";show(`<h1>Pocket Cup 2026</h1><p>Pick a nation and win an eight-team knockout: quarter-final, semi-final, final. Every match is 3v3 in first person: you, one bot team-mate and a goalkeeper against three bots. Stronger nations play faster and shoot straighter. Desktop with keyboard and mouse recommended.</p><div class="grid">${T.map((t,i)=>`<button onclick="pick(${i})"><span class="f">${t[1]}</span><b>${t[0]}</b><i>Rating ${Math.round(t[4]*10)}</i></button>`).join("")}</div>`)}
+function menu(){state="menu";show(`<h1>Pocket Cup 2026</h1><p>Pick a nation and win an eight-team knockout: quarter-final, semi-final, final. Every match is 3v3 in first person: you, one bot team-mate and a goalkeeper against three bots. Stronger nations play faster and shoot straighter. Your view jumps to whichever team-mate has the ball. Desktop with keyboard and mouse recommended.</p><p>Opponents: ${DIFF.map((d,i)=>`<button class="go ${i===diff?"":"alt"}" onclick="diff=${i};menu()">${d.n}</button>`).join("")}</p><div class="grid">${T.map((t,i)=>`<button onclick="pick(${i})"><span class="f">${t[1]}</span><b>${t[0]}</b><i>Rating ${Math.round(t[4]*10)}</i></button>`).join("")}</div>`)}
 function pick(i){user=i;alive=[i,...shuf(T.map((_,k)=>k).filter(k=>k!==i)).slice(0,7)];round=0;hist=[];bracket()}
 function bracket(){state="menu";let rows="";for(let i=0;i<alive.length;i+=2){const me=i===0;rows+=`<div class="row ${me?"me":""}">${tn(alive[i])} vs ${tn(alive[i+1])}${me?" ← your match":""}</div>`}
  show(`<h2>${RN[round]}</h2>${rows}<p>Next up: ${tn(alive[1])} (rating ${Math.round(T[alive[1]][4]*10)}).</p>${hist.length?`<p>${hist.join("<br>")}</p>`:""}<button class="go" onclick="startMatch()">Kick off</button><button class="go alt" onclick="menu()">Change team</button>`)}
@@ -119,52 +162,101 @@ function bracket(){state="menu";let rows="";for(let i=0;i<alive.length;i+=2){con
 function startMatch(){
  const o=alive[1];G={t:0,sc:[0,0],ids:[user,o],P:[],ot:false,gt:0};while(world.children.length)world.remove(world.children[0]);
  const a=T[user],b=T[o],clash=cdist(a[2],b[2])<110,kits=[[a[2],a[3]],clash?[b[3],b[2]]:[b[2],b[3]]];
- for(let t=0;t<2;t++)for(let i=0;i<3;i++){const gk=i===2,p={team:t,i,gk,human:t===0&&i===0,id:G.ids[t],vx:0,vz:0,cd:0,x:0,z:0,col:kits[t][0]};
-  p.sp=4.6+T[p.id][4]*.3;if(!p.human)p.mesh=mkPlayer(gk?"#f5a300":kits[t][0],gk?"#222222":kits[t][1],[10,7,1][i],gk);G.P.push(p)}
- H=G.P[0];reset();state="play";say("");play();try{c.requestPointerLock()}catch(e){}}
-function reset(){const k=[[[-3,0],[-12,7],[-28,0]],[[3.5,0],[12,-7],[28,0]]];
- G.P.forEach(p=>{const[x,z]=k[p.team][p.i];p.x=p.hx=x;p.z=p.hz=z;p.vx=p.vz=0;p.cd=.5});
- Object.assign(ball,{x:0,y:.3,z:0,vx:0,vy:0,vz:0});yaw=-Math.PI/2;pitch=0}
-
+ for(let t=0;t<2;t++)for(let i=0;i<3;i++){const gk=i===2,num=[10,7,1][i],p={team:t,i,gk,num,human:false,id:G.ids[t],vx:0,vz:0,cd:0,x:0,z:0,col:kits[t][0],think:0};
+  p.sp=4.6+T[p.id][4]*.3;const kc=gk?(t?"#8e44ad":"#f5a300"):kits[t][0];p.mesh=mkPlayer(kc,gk?"#222222":kits[t][1],num,gk);
+  if(t===0){const mk=new THREE.Mesh(new THREE.ConeGeometry(.17,.3,4),new THREE.MeshBasicMaterial({color:0x35d6ff}));mk.rotation.x=Math.PI;mk.position.y=2.25;p.mesh.add(mk)}
+  G.P.push(p)}
+ H=G.P[0];H.human=true;reset();state="play";say("");play();try{c.requestPointerLock()}catch(e){}}
+function reset(){const k=[[[-1.6,0],[-12,7],[-28,0]],[[6.5,1],[12,-7],[28,0]]];
+ H.human=false;H=G.P[0];H.human=true;owner=null;lock=0;held=0;sw.t=0;
+ G.P.forEach(p=>{const[x,z]=k[p.team][p.i];p.x=p.hx=x;p.z=p.hz=z;p.vx=p.vz=0;p.cd=.5;p.think=0});
+ Object.assign(ball,{x:0,y:.3,z:0,vx:0,vy:0,vz:0});yaw=-Math.PI/2;pitch=-.2}
+// move your view (and control) to another team-mate
+function control(p){if(p===H||p.team!==0)return;const ox=H.x,oz=H.z,oy=yaw;H.human=false;H.think=.2;H=p;p.human=true;
+ const far=Math.hypot(ball.x-p.x,ball.z-p.z)>1.5;yaw=far?Math.atan2(p.x-ball.x,p.z-ball.z):Math.atan2(p.x-30,p.z);pitch=-.2;
+ sw={t:1,x:ox,z:oz,yaw:Math.atan2(Math.sin(oy-yaw),Math.cos(oy-yaw))};lock=.45;flashT=1.4;say("")}
 /* ---------- gameplay ---------- */
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),mates=p=>G.P.filter(q=>q.team===p.team&&q!==p),foes=p=>G.P.filter(q=>q.team!==p.team);
 function aim(x,z,pw,vy){const dx=x-ball.x,dz=z-ball.z,d=Math.hypot(dx,dz)||1;ball.vx=dx/d*pw;ball.vz=dz/d*pw;ball.vy=vy}
-function botKick(p,s){const r=T[p.id][4];p.cd=.35;
- if(Math.abs(s*30-p.x)<17){aim(s*30,(rnd()<.5?-1:1)*(1+rnd()*2.1)+(rnd()-.5)*(10-r)*.5,19+r*.7,1+rnd()*2.5)}
- else{const m=G.P.find(q=>q.team===p.team&&!q.gk&&q!==p&&s*(q.x-p.x)>4&&Math.hypot(q.x-p.x,q.z-p.z)<20);
-  if(m&&rnd()<.3)aim(m.x+m.vx*.4,m.z+m.vz*.4,13,.5);else aim(s*30,p.z*.6,9,0)}}
-function move(p,tx,tz,sp,dt){const dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz)||1,k=d>.3?Math.min(1,d/1.5):0,e=Math.min(1,dt*6);
+const skill=p=>p.team?DIFF[diff]:MATE;
+// how much room there is along the line from the ball to (x,z)
+function lane(p,x,z){const dx=x-ball.x,dz=z-ball.z,L=dx*dx+dz*dz||1;let m=9;
+ for(const q of foes(p)){const t=clamp(((q.x-ball.x)*dx+(q.z-ball.z)*dz)/L,0,1);if(t>.08)m=Math.min(m,Math.hypot(q.x-ball.x-dx*t,q.z-ball.z-dz*t))}return m}
+// where this player can first reach the moving ball
+function intercept(p,sp){let x=ball.x,z=ball.z,vx=ball.vx,vz=ball.vz;
+ for(let t=0;t<2.5;t+=.1){if(Math.hypot(x-p.x,z-p.z)<=sp*t+.6)break;x+=vx*.1;z+=vz*.1;vx*=.92;vz*=.92;if(Math.abs(z)>20)vz*=-.6;if(Math.abs(x)>30)vx*=-.6}
+ return{x:clamp(x,-29,29),z:clamp(z,-19.5,19.5)}}
+const passSpeed=d=>clamp(d*.9+8,12,25);
+function passTo(q,err){const d=Math.hypot(q.x-ball.x,q.z-ball.z),t=d/passSpeed(d);aim(q.x+q.vx*t+(rnd()-.5)*err,q.z+q.vz*t+(rnd()-.5)*err,passSpeed(d),.6)}
+function bestMate(p,s){let best=null,bs=-1e9;for(const q of mates(p)){const d=dist(p,q);if(d<4||d>30)continue;const free=Math.min(...foes(p).map(f=>dist(f,q))),l=lane(p,q.x,q.z);
+  if(l<1.1)continue;const score=s*(q.x-p.x)*.35+Math.min(free,8)+l-(q.gk?5:0);if(score>bs){bs=score;best=q}}return best&&{q:best,score:bs}}
+// a bot on the ball: shoot, pass or dribble
+function botPlay(p,s){const k=skill(p),r=T[p.id][4],gx=s*30,range=Math.abs(gx-p.x),pressure=Math.min(...foes(p).map(f=>dist(f,p)));
+ if(p.think>0&&pressure>2)return dribble(p,s);
+ const keeper=foes(p).find(q=>q.gk),side=keeper.z>0?-1:1,tz=side*2.8;
+ if(range<19&&Math.abs(p.z)<13&&(lane(p,gx,tz)>.8||range<8)){p.cd=.4;aim(gx,tz+(rnd()-.5)*k.err*(13-r)*.7,(20+r*.8)*k.pow,1+rnd()*2.6);return}
+ const m=bestMate(p,s);
+ if(m&&(pressure<3.2||s*(m.q.x-p.x)>7)&&m.score>3){p.cd=.4;passTo(m.q,k.err*1.5);return}
+ if(pressure<1.6&&s*p.x<-12){p.cd=.4;aim(gx,p.z<0?-16:16,20,4);return}
+ dribble(p,s)}
+function dribble(p,s){let dx=s*30-p.x,dz=-p.z*.6;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+ for(const f of foes(p)){const ex=p.x-f.x,ez=p.z-f.z,d=Math.hypot(ex,ez)||.1;if(d<5&&(f.x-p.x)*s>-1){const w=(5-d)/d/3.5;dx+=ex*w;dz+=ez*w}}
+ if(Math.abs(p.z)>17)dz-=Math.sign(p.z)*.8;const n=Math.hypot(dx,dz)||1,v=Math.max(Math.hypot(p.vx,p.vz)*1.2,6);p.cd=.16;aim(ball.x+dx/n*5,ball.z+dz/n*5,v,0)}
+function move(p,tx,tz,sp,dt){const dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz)||1,k=d>.25?Math.min(1,d/.9):0,e=Math.min(1,dt*7);
  p.vx+=(dx/d*sp*k-p.vx)*e;p.vz+=(dz/d*sp*k-p.vz)*e}
-function ai(p,dt){const s=p.team?-1:1;let tx,tz,spd=p.sp*.85;
- if(p.gk){tx=-s*27.5;tz=clamp(ball.z*.5,-3,3);spd=p.sp*.8;
-  if(Math.hypot(ball.x-p.x,ball.z-p.z)<1.9&&ball.y<2.4&&p.cd<=0){const a=(rnd()-.5)*1.2;ball.vx=s*Math.cos(a)*18;ball.vz=Math.sin(a)*18;ball.vy=5;p.cd=.8}}
- else{const d=q=>Math.hypot(q.x-ball.x,q.z-ball.z),me=G.P.filter(q=>q.team===p.team&&!q.gk).reduce((a,b)=>d(a)<d(b)?a:b);
-  if(me===p){tx=ball.x+ball.vx*.25;tz=ball.z+ball.vz*.25;spd=p.sp;if(d(p)<1.1&&ball.y<1.3&&p.cd<=0)botKick(p,s)}
-  else{tx=p.hx+(ball.x-p.hx)*.5;tz=p.hz+(ball.z-p.hz)*.4}}
+function ai(p,dt){const s=p.team?-1:1,k=skill(p),sp=p.sp*k.sp;p.think-=dt;
+ if(p.gk){const own=-s*30,toward=ball.vx*-s>3;let tz=clamp(ball.z*.4,-2.8,2.8),tx=own+s*(1.2+clamp((Math.abs(ball.x-own)-8)*.1,0,2.5)),spd=sp*.85;
+  if(toward){const t=(own+s*1.2-ball.x)/ball.vx;if(t>0&&t<1.6){tz=clamp(ball.z+ball.vz*t,-3.6,3.6);tx=own+s*1.2;spd=sp*(t<.7?1.25:1)}}
+  else if(Math.abs(ball.x-own)<9&&Math.abs(ball.z)<8&&foes(p).every(f=>dist(f,ball)>dist(p,ball)+.5)){tx=ball.x;tz=ball.z;spd=sp}
+  move(p,tx,tz,spd,dt);
+  if(p.team&&Math.hypot(ball.x-p.x,ball.z-p.z)<1.6+(diff===2?.25:0)&&ball.y<2.4&&p.cd<=0){p.cd=.8;owner=p;const m=bestMate(p,s);
+   if(m)passTo(m.q,k.err*2);else aim(s*30,(rnd()-.5)*30,22,6)}
+  return}
+ const out=G.P.filter(q=>q.team===p.team&&!q.gk),cost=q=>Math.hypot(intercept(q,q.sp).x-q.x,intercept(q,q.sp).z-q.z)-(q===owner?1.5:0),me=out.reduce((a,b)=>cost(a)<=cost(b)?a:b);
+ const ours=owner&&owner.team===p.team;let tx,tz,spd=sp;
+ if(me===p&&!(ours&&owner!==p&&dist(owner,ball)<3)){const i=intercept(p,sp),near=dist(p,ball)<1.2;tx=i.x;tz=i.z;
+  if(near){tx=ball.x+s*.4;tz=ball.z}else if(!ours){tx-=s*.35}
+  if(dist(p,ball)<1.25&&ball.y<1.3&&p.cd<=0){if(owner!==p){p.think=k.think;owner=p}botPlay(p,s)}}
+ else if(ours){tx=clamp(ball.x+s*11,-23,23);const side=p.z>=ball.z?1:-1;tz=clamp(ball.z+side*9,-16,16);
+  if(lane(p,tx,tz)<1.5)tz=clamp(ball.z-side*9,-16,16)}
+ else{const threat=foes(p).filter(f=>!f.gk&&dist(f,ball)>2.5).sort((a,b)=>b.x*-s-a.x*-s)[0],own=-s*30;
+  if(threat){tx=threat.x+(own-threat.x)*.18;tz=threat.z*.8+ball.z*.2}else{tx=(ball.x+own)/2;tz=ball.z/2}}
  move(p,tx,tz,spd,dt)}
-function touch(p){if(p.cd>0)return;const dx=ball.x-p.x,dz=ball.z-p.z,d=Math.hypot(dx,dz)||.01;
- if(d<.75&&ball.y<1.3){const nx=dx/d,nz=dz/d,s=Math.hypot(p.vx,p.vz);
-  if(s>.5){ball.vx=p.vx*1.15+nx*2.5;ball.vz=p.vz*1.15+nz*2.5}else{ball.vx+=nx*1.5;ball.vz+=nz*1.5}
-  ball.x=p.x+nx*.76;ball.z=p.z+nz*.76}}
-function kickH(t){if(state!=="play"||paused||H.cd>0)return;if(Math.hypot(ball.x-H.x,ball.z-H.z)>2.2||ball.y>1.8)return;
- const P=t?15:25;ball.vx=-Math.sin(yaw)*P;ball.vz=-Math.cos(yaw)*P;ball.vy=t?1:3+Math.max(0,pitch)*14;H.cd=.3}
+// ball meets a player
+function touch(p){if(p.cd>0)return;const dx=ball.x-p.x,dz=ball.z-p.z,d=Math.hypot(dx,dz)||.01,keep=p.gk&&p.team===0;
+ if(d<(keep?1.3:.8)&&ball.y<(keep?2.4:1.3)){const nx=dx/d,nz=dz/d,s=Math.hypot(p.vx,p.vz),bs=Math.hypot(ball.vx,ball.vz);
+  if(owner&&owner!==p&&owner.team!==p.team)owner.cd=Math.max(owner.cd,.35);
+  if(keep){if(held<=0)held=4;owner=p;control(p);return}
+  if(!p.human&&p.team!==(owner?owner.team:-1))p.think=skill(p).think;
+  owner=p;
+  if(bs>21&&dist(p,ball)<.8){ball.vx=nx*bs*.35;ball.vz=nz*bs*.35}
+  else if(s>.5){ball.vx=p.vx*1.12+nx*2;ball.vz=p.vz*1.12+nz*2}else{ball.vx=nx*1.2;ball.vz=nz*1.2}
+  ball.x=p.x+nx*.81;ball.z=p.z+nz*.81;
+  if(p.team===0&&p!==H&&lock<=0)control(p)}}
+function kickH(pass){if(state!=="play"||paused||H.cd>0)return;if(!(held>0&&H.gk)&&(Math.hypot(ball.x-H.x,ball.z-H.z)>2.2||ball.y>1.8))return;
+ const fx=-Math.sin(yaw),fz=-Math.cos(yaw);held=0;H.cd=.4;lock=0;owner=H;
+ if(pass){let best=null,ba=.55;for(const q of mates(H)){const d=dist(H,q)||1,a=((q.x-H.x)*fx+(q.z-H.z)*fz)/d;if(a>ba){ba=a;best=q}}
+  if(best)return passTo(best,0);ball.vx=fx*16;ball.vz=fz*16;ball.vy=1}
+ else{ball.vx=fx*26;ball.vz=fz*26;ball.vy=2.5+Math.max(0,pitch+.1)*14}}
 function stepBall(dt){ball.vy-=18*dt;ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;ball.z+=ball.vz*dt;
  if(ball.y<.3){ball.y=.3;ball.vy=ball.vy<-1.5?-ball.vy*.55:0}
  if(ball.y<=.31){const f=Math.pow(.5,dt*1.3);ball.vx*=f;ball.vz*=f}
  const ax=Math.abs(ball.x),mouth=Math.abs(ball.z)<3.5&&ball.y<2.4;
  if(ax>30&&!mouth){ball.x=Math.sign(ball.x)*30;ball.vx*=-.6}else if(ax>33){ball.x=Math.sign(ball.x)*33;ball.vx*=-.3}
  if(Math.abs(ball.z)>20){ball.z=Math.sign(ball.z)*20;ball.vz*=-.6}
- if(ax>30.3&&mouth&&state==="play"){const t=ball.x>0?0:1;G.sc[t]++;state="goal";G.gt=2.2;say(`GOAL! ${T[G.ids[t]][1]} ${T[G.ids[t]][0]}`)}}
+ if(ax>30.3&&mouth&&state==="play"){const t=ball.x>0?0:1;G.sc[t]++;state="goal";G.gt=2.2;held=0;say(`GOAL! ${T[G.ids[t]][1]} ${T[G.ids[t]][0]}`)}}
 function update(dt){
  const f=[-Math.sin(yaw),-Math.cos(yaw)],r=[Math.cos(yaw),-Math.sin(yaw)];let mx=0,mz=0;
  if(keys.w){mx+=f[0];mz+=f[1]}if(keys.s){mx-=f[0];mz-=f[1]}if(keys.d){mx+=r[0];mz+=r[1]}if(keys.a){mx-=r[0];mz-=r[1]}
  const m=Math.hypot(mx,mz)||1,sp=keys.shift?9:7,e=Math.min(1,dt*8);H.vx+=(mx/m*sp-H.vx)*e;H.vz+=(mz/m*sp-H.vz)*e;
  yaw+=((keys.arrowleft?1:0)-(keys.arrowright?1:0))*2*dt;pitch=clamp(pitch+((keys.arrowup?1:0)-(keys.arrowdown?1:0))*1.5*dt,-.9,.9);
- for(const p of G.P){if(!p.human){if(state==="play")ai(p,dt);else{p.vx*=.9;p.vz*=.9}}
+ lock-=dt;
+ for(const p of G.P){if(p!==H){if(state==="play")ai(p,dt);else{p.vx*=.9;p.vz*=.9}}
   p.x=clamp(p.x+p.vx*dt,-29,29);p.z=clamp(p.z+p.vz*dt,-19.5,19.5);p.cd-=dt}
  for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){const a=G.P[i],b=G.P[j],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
   if(d<.9&&d>.01){const k=(.9-d)/2/d;a.x-=dx*k;a.z-=dz*k;b.x+=dx*k;b.z+=dz*k}}
- for(const p of G.P)if(!p.gk)touch(p);
- stepBall(dt);
+ if(held>0&&H.gk&&state==="play"){held-=dt;ball.x=H.x-Math.sin(yaw)*1.25;ball.z=H.z-Math.cos(yaw)*1.25;ball.y=.75;ball.vx=ball.vy=ball.vz=0;if(held<=0){H.cd=0;kickH(1)}}
+ else{if(state==="play")G.P.filter(p=>!p.gk||p.team===0).sort((a,b)=>dist(a,ball)-dist(b,ball)).forEach(touch);stepBall(dt)}
  if(state==="play"){G.t+=dt;
   if(!G.ot&&G.t>=100){if(G.sc[0]!==G.sc[1])return finish();G.ot=true;G.t=100;say("Level! Golden goal");setTimeout(()=>{if(state==="play")say("")},1800)}
   else if(G.ot&&G.t>=140)finish()}
@@ -186,6 +278,7 @@ function after(win,sc,pen){const next=[],rows=[];
 
 /* ---------- input, render ---------- */
 addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=true;if(k==="p"&&state==="play"){paused=!paused;say(paused?"PAUSED":"")}
+ if(k==="q"&&state==="play"&&!paused&&held<=0){control(G.P.filter(p=>p.team===0&&p!==H).reduce((a,b)=>dist(a,ball)<dist(b,ball)?a:b))}
  if(e.code==="Space"){e.preventDefault();if(G&&state==="play")kickH(1)}if(k.startsWith("arrow"))e.preventDefault()});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);addEventListener("blur",()=>{for(const k in keys)keys[k]=false});
 document.addEventListener("mousemove",e=>{if(document.pointerLockElement===c){yaw-=e.movementX*.0025;pitch=clamp(pitch-e.movementY*.0025,-.9,.9)}});
@@ -200,9 +293,12 @@ let last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  const w=innerWidth,h=innerHeight;if(c.width!==Math.floor(w*R.getPixelRatio())){R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
  if(G&&(state==="play"||state==="goal")&&!paused)update(dt);
- if(G){cam.position.set(H.x,1.7,H.z);cam.rotation.y=yaw;cam.rotation.x=pitch;
+ if(G){if(!paused){sw.t=Math.max(0,sw.t-dt*3.2);flashT-=dt}const q=sw.t*sw.t*(3-2*sw.t);
+  cam.position.set(H.x+(sw.x-H.x)*q,1.7+Math.sin(q*Math.PI)*1.2,H.z+(sw.z-H.z)*q);cam.rotation.y=yaw+sw.yaw*q;cam.rotation.x=pitch;
+  $("who").textContent=(held>0&&H.gk?"You have it in goal: click to kick, Space to pass":flashT>0?`Now playing as ${H.gk?"the goalkeeper":"#"+H.num}`:"")+"";
+  const feet=Math.hypot(ball.x-H.x,ball.z-H.z)<2.2&&ball.y<1.8;$("cross").style.borderColor=feet?"#f0b400":"rgba(255,255,255,.8)";$("cross").style.transform=feet?"scale(2)":"none";
   ballM.position.set(ball.x,ball.y,ball.z);bsh.position.set(ball.x,.03,ball.z);ballM.rotation.x+=ball.vz*dt/.3;ballM.rotation.z-=ball.vx*dt/.3;
-  for(const p of G.P)if(p.mesh)anim(p,dt);
+  for(const p of G.P){anim(p,paused?0:dt);p.mesh.visible=p!==H}
   const min=G.ot?"Golden goal":Math.min(90,Math.floor(G.t*.9))+"’";
   sbEl.innerHTML=`${T[G.ids[0]][1]} ${T[G.ids[0]][0]} <span style="color:#f0b400">${G.sc[0]} – ${G.sc[1]}</span> ${T[G.ids[1]][0]} ${T[G.ids[1]][1]}<small>${RN[round]} · ${min}</small>`;
   if(!hud.classList.contains("off"))radar()}
