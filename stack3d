@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stack 3D</title>
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:"Trebuchet MS",system-ui,sans-serif;color:#f5ecd2}
+canvas{display:block}
+#back{position:fixed;top:12px;left:12px;z-index:5;color:#f0b400;font-weight:800;text-decoration:none;background:rgba(0,0,0,.5);padding:8px 14px;border-radius:14px}
+#hud{position:fixed;top:56px;left:0;right:0;text-align:center;z-index:5;font-size:56px;font-weight:800;text-shadow:0 3px 6px #000}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:28px;font-weight:800;text-shadow:0 2px 6px #000;z-index:4;pointer-events:none;white-space:pre-line}
+</style></head><body>
+<a id="back" href="index.html">← Games</a><div id="hud"></div><div id="msg">STACK
+Click / tap / Space to drop the block
+Line it up perfectly to keep the tower wide
+Click to start</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const hud=document.getElementById('hud'),msg=document.getElementById('msg');
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(R.domElement);
+const S=new THREE.Scene(),V=9;
+const cam=new THREE.OrthographicCamera(-V,V,V,-V,-100,200);
+function fit(){const a=innerWidth/innerHeight;cam.left=-V*a;cam.right=V*a;cam.top=V;cam.bottom=-V;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)}
+fit();addEventListener('resize',fit);
+S.add(new THREE.AmbientLight(0xffffff,.65));const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(5,12,8);S.add(sun);
+const H=.6,geo=new THREE.BoxGeometry(1,1,1);
+const col=n=>new THREE.Color().setHSL((n*.035)%1,.65,.58);
+function mk(x,y,z,w,d,n){const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:col(n)}));m.scale.set(w,H,d);m.position.set(x,y,z);S.add(m);return m}
+let st,cur,deb=[],camY=0,score=0,alive=false,started=false,diedAt=0,best=0,pt;
+try{best=+localStorage.getItem('st_best')||0}catch(e){}
+function bg(){S.background=new THREE.Color().setHSL((score*.035)%1,.4,.25)}
+function spawn(){const top=st[st.length-1],n=st.length;cur={axis:n%2?'x':'z',x:top.x,z:top.z,w:top.w,d:top.d,y:n*H,t:-Math.PI/2,m:mk(top.x,n*H,top.z,top.w,top.d,n)}}
+function reset(){S.children.filter(o=>o.isMesh).forEach(o=>S.remove(o));deb=[];score=0;camY=0;bg();
+st=[{x:0,z:0,w:3.2,d:3.2,y:0,m:mk(0,0,0,3.2,3.2,0)}];alive=true;spawn();hud.textContent='0'}
+function flash(t){msg.textContent=t;clearTimeout(pt);pt=setTimeout(()=>{if(alive)msg.textContent=''},600)}
+function place(){const top=st[st.length-1],ax=cur.axis,sz=ax=='x'?top.w:top.d,delta=cur[ax]-top[ax],ov=sz-Math.abs(delta);
+if(ov<=.02){deb.push({m:cur.m,vy:0});alive=false;diedAt=performance.now();
+if(score>best){best=score;try{localStorage.setItem('st_best',best)}catch(e){}}
+msg.textContent='GAME OVER\nHeight '+score+'   Best '+best+'\nClick or press Space to retry';return}
+let nw=top.w,nd=top.d;
+if(Math.abs(delta)<.12){cur[ax]=top[ax];flash('PERFECT!')}
+else{const cut=Math.abs(delta),mid=top[ax]+delta/2,cc=(top[ax]+cur[ax])/2+Math.sign(delta)*sz/2;
+const dm=new THREE.Mesh(geo,cur.m.material);
+if(ax=='x'){nw=ov;cur.x=mid;dm.scale.set(cut,H,cur.d);dm.position.set(cc,cur.y,cur.z)}
+else{nd=ov;cur.z=mid;dm.scale.set(cur.w,H,cut);dm.position.set(cur.x,cur.y,cc)}
+S.add(dm);deb.push({m:dm,vy:0})}
+cur.m.scale.set(nw,H,nd);cur.m.position.set(cur.x,cur.y,cur.z);
+st.push({x:cur.x,z:cur.z,w:nw,d:nd,y:cur.y,m:cur.m});score++;hud.textContent=score;bg();spawn()}
+function act(){if(!started||!alive){if(performance.now()-diedAt>500){started=true;reset();msg.textContent=''}return}place()}
+addEventListener('keydown',e=>{if(e.key==' '||e.key=='Enter'){e.preventDefault();if(!e.repeat)act()}});
+addEventListener('mousedown',act);
+addEventListener('touchstart',e=>{e.preventDefault();act()},{passive:false});
+reset();
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+if(started&&alive){cur.t+=dt*Math.min(3.6,1.7+score*.045);cur[cur.axis]=Math.sin(cur.t)*6;cur.m.position.set(cur.x,cur.y,cur.z)}
+for(let i=deb.length-1;i>=0;i--){const d=deb[i];d.vy-=25*dt;d.m.position.y+=d.vy*dt;d.m.rotation.z+=dt;if(d.m.position.y<camY-25){S.remove(d.m);deb.splice(i,1)}}
+camY+=(Math.max(0,st.length*H-4)-camY)*Math.min(1,dt*3);
+cam.position.set(12,camY+12,12);cam.lookAt(0,camY,0);
+R.render(S,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
