@@ -20,19 +20,29 @@ Pocket Cup 2026
 <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#e8743b"/><g fill="none" stroke="#fff" stroke-width="5"><circle cx="50" cy="50" r="28"/><path d="M50 10v24M50 66v24M10 50h24M66 50h24"/></g><circle cx="50" cy="50" r="5" fill="#111"/></svg>
 Funny Shooter 2
 </a>
-<a href="runner3d.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#0b0b2a"/><path d="M38 100L46 30H54L62 100Z" fill="#24246a"/><g fill="#00e5ff"><rect x="44" y="62" width="12" height="14"/></g><rect x="30" y="48" width="14" height="10" fill="#ff5533"/><circle cx="64" cy="42" r="5" fill="#ffd700"/></svg>Neon Runner 3D
-</a>
-<a href="space3d.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#02020c"/><g fill="#fff"><circle cx="15" cy="20" r="1.5"/><circle cx="80" cy="15" r="1.5"/><circle cx="70" cy="60" r="1.5"/><circle cx="25" cy="70" r="1.5"/></g><path d="M50 55L62 85H38Z" fill="#44aaff"/><circle cx="50" cy="25" r="10" fill="#8a7a6a"/></svg>Space Fighter 3D
-</a>
-<a href="arena3d.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#2b3440"/><rect x="38" y="28" width="24" height="34" fill="#c0392b"/><rect x="42" y="12" width="16" height="16" fill="#7f1d1d"/><g fill="#ffee00"><rect x="45" y="18" width="3" height="3"/><rect x="52" y="18" width="3" height="3"/></g><g stroke="#fff" stroke-width="3"><path d="M50 78V90M44 84H56"/></g></svg>Arena Shooter 3D
-</a>
-<a href="racer3d.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#87ceeb"/><path d="M0 50H100V100H0Z" fill="#3f8f3f"/><path d="M42 50H58L90 100H10Z" fill="#33363b"/><rect x="40" y="76" width="20" height="12" rx="3" fill="#e74c3c"/></svg>Highway Racer 3D
-</a>
-<a href="stack3d.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#3a2a6a"/><rect x="25" y="72" width="50" height="12" fill="#e74c3c"/><rect x="30" y="58" width="42" height="12" fill="#f39c12"/><rect x="33" y="44" width="36" height="12" fill="#f1c40f"/><rect x="42" y="30" width="30" height="12" fill="#2ecc71"/></svg>Stack 3D
-</a>
 <a href="pit-lane-gp.html">
 <canvas id="f1pfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
 Pit Lane GP
+</a>
+<a href="runner3d.html">
+<canvas id="runnerpfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Neon Runner 3D
+</a>
+<a href="space3d.html">
+<canvas id="spacepfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Space Fighter 3D
+</a>
+<a href="arena3d.html">
+<canvas id="arenapfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Arena Shooter 3D
+</a>
+<a href="racer3d.html">
+<canvas id="racerpfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Highway Racer 3D
+</a>
+<a href="stack3d.html">
+<canvas id="stackpfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Stack 3D
 </a>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -96,5 +106,93 @@ add(new THREE.PlaneGeometry(14,30),new THREE.MeshLambertMaterial({color:0x318236
 const c2=new THREE.PerspectiveCamera(34,1,.1,100);c2.position.set(0,4,11);c2.lookAt(0,.4,0);
 R2.render(F,c2);
 }
+</script>
+<script>
+// Pictures for the 3D games: each one is the real model from that game.
+(()=>{
+const M=(c,e,m)=>new THREE.MeshStandardMaterial({color:c,emissive:e||0,roughness:.5,metalness:m||0}),
+B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),
+add=(p,g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o};
+function pfp(id,bg,build,pos,look,fov){
+ const R=new THREE.WebGLRenderer({canvas:document.getElementById(id),antialias:true,preserveDrawingBuffer:true}),S=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffffff,.8);
+ R.setSize(520,520,false);S.background=new THREE.Color(bg);sun.position.set(3,8,5);
+ S.add(new THREE.HemisphereLight(0xffffff,0x334455,.9),sun);
+ build(S);
+ const c=new THREE.PerspectiveCamera(fov||34,1,.1,200);c.position.set(...pos);c.lookAt(...look);R.render(S,c)}
+
+// Neon Runner: the cyan runner on the neon track
+pfp('runnerpfp',0x0b0b2a,S=>{
+ S.fog=new THREE.Fog(0x0b0b2a,14,45);
+ for(let i=0;i<7;i++)add(S,B(8,.4,10),M(i%2?0x1a1a4a:0x24246a),0,-.2,5-i*10);
+ for(const x of[-1.2,1.2])add(S,B(.08,.05,80),M(0x00ffff,0x00ffff),x,.03,-30);
+ for(let i=0;i<5;i++)for(const s of[-1,1]){const h=3+(i*37%5);add(S,B(1,h,1),M(0x222255,s>0?0x660044:0x004466),s*6.5,h/2,2-i*10)}
+ const P=new THREE.Group();S.add(P);
+ add(P,B(.9,1,.6),M(0x00e5ff,0x006677),0,.5,0);
+ add(P,new THREE.SphereGeometry(.32,16,12),M(0xffffff,0x333333),0,1.35,0);
+ add(S,B(1.8,1,1.2),M(0xff5533,0x551100),2.4,.5,-5);
+ add(S,B(1.8,3,1.2),M(0xff2266,0x550022),-2.4,1.5,-9);
+ for(let i=0;i<4;i++)add(S,new THREE.TorusGeometry(.35,.12,8,16),M(0xffd700,0x886600),0,1,-3-i*2.5).rotation.y=.9;
+},[3.2,2.4,4.6],[0,.9,-3],50);
+
+// Space Fighter: the blue ship with an asteroid and an enemy fighter
+pfp('spacepfp',0x02020c,S=>{
+ const pos=[];for(let i=0;i<350;i++)pos.push((Math.random()-.5)*60,(Math.random()-.5)*36,-70+Math.random()*80);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ S.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:.25})));
+ const ship=new THREE.Group();S.add(ship);
+ add(ship,new THREE.ConeGeometry(.55,2.6,10),M(0x44aaff,0x112244,.6),0,0,0).rotation.x=-Math.PI/2;
+ add(ship,B(3.2,.08,.9),M(0x2266cc,0,.5),0,0,.5);
+ for(const s of[-1,1])add(ship,B(.08,.5,.6),M(0xff8844),s*1.5,.25,.5);
+ add(ship,new THREE.SphereGeometry(.3,10,10),new THREE.MeshBasicMaterial({color:0xffaa33}),0,0,1.4);
+ ship.rotation.z=-.25;ship.rotation.x=.1;
+ add(S,new THREE.DodecahedronGeometry(1.6),M(0x8a7a6a,0x110800),-5,2,-10);
+ const gF=new THREE.ConeGeometry(.8,2.4,6);gF.rotateX(Math.PI/2);
+ const f=add(S,gF,M(0xff3355,0x551122,.3),4.5,-1.5,-9);add(f,B(2.6,.1,.8),M(0xaa2233),0,0,.3);
+ const gB=new THREE.CylinderGeometry(.08,.08,1.6,6);gB.rotateX(Math.PI/2);
+ for(const s of[-1,1])for(let i=0;i<2;i++)add(S,gB,new THREE.MeshBasicMaterial({color:0x66ffcc}),s*.9,0,-4-i*5);
+},[5,2.5,6.5],[0,0,-2],40);
+
+// Arena Shooter: the red robot enemy on the grid floor
+pfp('arenapfp',0x141c26,S=>{
+ S.fog=new THREE.Fog(0x141c26,10,30);
+ add(S,new THREE.PlaneGeometry(40,40),M(0x2b3440),0,0,0).rotation.x=-Math.PI/2;
+ const gr=new THREE.GridHelper(40,40,0x4a5a70,0x37465a);gr.position.y=.02;S.add(gr);
+ add(S,B(4,3,2),M(0x7a5c3a),-4.5,1.5,-3.5);add(S,B(3,2,3),M(0x7a5c3a),4.5,1,-5);
+ const e=new THREE.Group();S.add(e);
+ add(e,B(.9,1.1,.55),M(0xc0392b),0,1.25,0);add(e,B(.5,.5,.5),M(0x7f1d1d),0,2.1,0);
+ for(const s of[-1,1]){
+  add(e,B(.12,.1,.05),new THREE.MeshBasicMaterial({color:0xffee00}),s*.13,2.15,.26);
+  const l=new THREE.Group();l.position.set(s*.22,.7,0);l.rotation.x=s*.5;e.add(l);add(l,B(.3,.7,.3),M(0x333333),0,-.35,0);
+  const a=new THREE.Group();a.position.set(s*.58,1.7,0);a.rotation.x=-1.2;e.add(a);add(a,B(.22,.8,.22),M(0x992d22),0,-.35,0)}
+ e.rotation.y=-.5;
+},[2.4,2.2,4.4],[0,1.2,0],36);
+
+// Highway Racer: the red car with traffic on the road
+pfp('racerpfp',0x87ceeb,S=>{
+ S.fog=new THREE.Fog(0x87ceeb,30,90);
+ add(S,new THREE.PlaneGeometry(200,200),M(0x3f8f3f),0,-.2,0).rotation.x=-Math.PI/2;
+ add(S,B(12,.2,120),M(0x33363b),0,-.1,-40);
+ for(const x of[-5.8,5.8])add(S,B(.25,.02,120),M(0xffffff,0x888888),x,.01,-40);
+ for(const x of[-3,0,3])for(let i=0;i<8;i++)add(S,B(.2,.02,4),M(0xffffff,0x888888),x,.01,8-i*10);
+ function car(col,x,z){const g=new THREE.Group();g.position.set(x,0,z);S.add(g);
+  add(g,B(1.8,.6,4),M(col),0,.65,0);add(g,B(1.5,.5,2),M(0x1b2733),0,1.2,.2);
+  const wg=new THREE.CylinderGeometry(.38,.38,.3,14);wg.rotateZ(Math.PI/2);
+  for(const sx of[-.95,.95])for(const wz of[-1.3,1.3])add(g,wg,M(0x111111),sx,.38,wz);
+  for(const sx of[-.6,.6]){add(g,B(.4,.2,.05),M(0xff0000,0xff0000),sx,.7,2.02);add(g,B(.4,.2,.05),M(0xffffcc,0xffffaa),sx,.7,-2.02)}}
+ car(0xe74c3c,1.5,0);car(0xf1c40f,-1.5,-11);car(0x3498db,4.5,-18);
+ for(let i=0;i<4;i++)for(const s of[-1,1]){const t=new THREE.Group();t.position.set(s*(9+(i%2)*3),0,-i*11);S.add(t);
+  add(t,new THREE.CylinderGeometry(.3,.4,2,6),M(0x6b4423),0,1,0);add(t,new THREE.ConeGeometry(1.6,4,8),M(0x1f6b2a),0,4,0)}
+},[5.5,2.4,6.5],[1.5,.9,-3],42);
+
+// Stack: the colourful tower with a falling slab
+pfp('stackpfp',new THREE.Color().setHSL(.3,.4,.25).getHex(),S=>{
+ const sz=[[3.2,3.2],[3.2,3.2],[3,3.2],[3,2.8],[2.6,2.8],[2.6,2.4],[2.3,2.4],[2.3,2.1],[2,2.1],[2,1.8]],
+ off=[[0,0],[0,0],[.15,0],[.15,-.2],[-.1,-.2],[-.1,.1],[.1,.1],[.1,-.05],[-.05,-.05],[-.05,.05]];
+ sz.forEach((s,n)=>{const m=new THREE.Mesh(B(1,1,1),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL((n*.035)%1,.65,.58)}));
+  m.scale.set(s[0],.6,s[1]);m.position.set(off[n][0],n*.6,off[n][1]);S.add(m)});
+ const d=new THREE.Mesh(B(1,1,1),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.315,.65,.58)}));
+ d.scale.set(1.4,.6,2);d.position.set(3.2,2.4,1.4);d.rotation.set(.4,.5,.6);S.add(d);
+},[12,9,12],[0,2.7,0],34);
+})();
 </script>
 </body></html>
