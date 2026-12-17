@@ -26,6 +26,7 @@ small{font-size:18px}
 #start img{width:180px;height:180px}
 #cam{font-size:28px}
 .msg{padding:14px 20px}
+section{width:100%;max-width:640px;align-self:center}
 </style></head><body>
 <section id="start">
 <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2218%22%20fill%3D%22%23fffc00%22/%3E%3Cpath%20d%3D%22M58%208%2022%2056h23l-6%2036%2039-52H53z%22%20fill%3D%22%23000%22/%3E%3C/svg%3E" alt="" width="120" height="120" style="align-self:center;margin-top:24px">
@@ -37,6 +38,7 @@ small{font-size:18px}
 <section id="home" hidden>
 <small id="status">Connecting…</small>
 <input id="search" placeholder="Search names" style="flex:none">
+<b id="count">Online players</b>
 <div class="list" id="people"></div>
 </section>
 <section id="chat" hidden>
@@ -112,13 +114,14 @@ function score(name,q){
 function draw(){
  const q=$("search").value.trim().toLowerCase();
  let found=q?[...people.values()].map(p=>[score(p.name,q),p]).filter(a=>a[0]<99).sort((a,b)=>a[0]-b[0]).map(a=>a[1])
-  :[...chats].map(([id,c])=>people.get(id)||{id,name:c.name,gone:true});
+  :[...people.values(),...[...chats].filter(([id])=>!people.has(id)).map(([id,c])=>({id,name:c.name,gone:true}))];
  found=found.filter(p=>!blocked.has(p.id));
+ $("count").textContent=q?"Search results":"Online players ("+found.filter(p=>!p.gone).length+")";
  $("people").replaceChildren(...found.map(p=>{
   const b=document.createElement("button"),n=chats.get(p.id)?.list.filter(m=>m.unread).length;
   b.className="row";b.textContent=p.name+" #"+p.id.slice(0,4)+(p.gone?" (offline)":" 🟢")+(n?"  • "+n+" new":"");
   b.onclick=()=>show(p);return b}));
- if(!found.length)$("people").textContent=q?"Nobody online with a name like that.":"Search a name to start chatting.";
+ if(!found.length)$("people").textContent=q?"Nobody online with a name like that.":"No one else is online yet.";
 }
 function show(p){open=p.id;$("who").textContent=p.name+" #"+p.id.slice(0,4);$("home").hidden=true;$("chat").hidden=false;drawLog()}
 function drawLog(){
