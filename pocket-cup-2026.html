@@ -24,6 +24,10 @@ h1{margin:0 0 4px;font-size:clamp(26px,5vw,40px)}p{color:var(--mut);line-height:
 .grid .f{font-size:30px;line-height:1}.grid i{font-style:normal;color:var(--mut);font-size:11px}
 .go{background:var(--acc);color:#1c1500;border:0;border-radius:10px;padding:12px 22px;font:inherit;font-weight:800;cursor:pointer;margin:6px 8px 0 0}
 .go.alt{background:var(--btn);color:var(--fg);border:1px solid var(--line)}
+button,.go,.go.alt,.grid button{background:#f5ecd2;color:#2a2414;border:2px solid transparent;border-radius:999px}
+.grid button{border-radius:18px}.grid i{color:#6b6147}
+.go:not(.alt){border-color:#2a2414;box-shadow:0 0 0 2px #f0b400}
+button:hover,button:focus-visible,.grid button:hover{background:#fff8e4;outline:3px solid #f0b400}
 </style></head><body>
 <canvas id="c"></canvas>
 <div class="hud" id="sb"></div><div class="hud" id="msg"></div>
