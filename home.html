@@ -20,6 +20,10 @@ Pocket Cup 2026
 <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#e8743b"/><g fill="none" stroke="#fff" stroke-width="5"><circle cx="50" cy="50" r="28"/><path d="M50 10v24M50 66v24M10 50h24M66 50h24"/></g><circle cx="50" cy="50" r="5" fill="#111"/></svg>
 Funny Shooter 2
 </a>
+ <a href="snowrider3d.html">
+<canvas id="snowpfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
+Snow Rider 3D
+</a>
 <a href="pit-lane-gp.html">
 <canvas id="f1pfp" width="520" height="520" style="display:block;width:100%;border-radius:18px;margin-bottom:12px"></canvas>
 Pit Lane GP
@@ -193,6 +197,27 @@ pfp('stackpfp',new THREE.Color().setHSL(.3,.4,.25).getHex(),S=>{
  const d=new THREE.Mesh(B(1,1,1),new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(.315,.65,.58)}));
  d.scale.set(1.4,.6,2);d.position.set(3.2,2.4,1.4);d.rotation.set(.4,.5,.6);S.add(d);
 },[12,9,12],[0,2.7,0],34);
+ // Snow Rider: the sled and rider on the snowy slope
+pfp('snowpfp',0xbcd8ee,S=>{
+ S.fog=new THREE.Fog(0xbcd8ee,14,40);
+ add(S,new THREE.PlaneGeometry(80,80),M(0xf4f9ff),0,0,0).rotation.x=-Math.PI/2;
+ const tree=(x,z,s)=>{const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s);S.add(g);
+  add(g,new THREE.CylinderGeometry(.25,.35,1,6),M(0x5a3b1e),0,.5,0);
+  [[1.5,2.2,1.9],[1.1,1.9,3.1],[.7,1.6,4.2]].forEach(a=>add(g,new THREE.ConeGeometry(a[0],a[1],8),M(0x1f6b3a),0,a[2],0));
+  add(g,new THREE.ConeGeometry(.55,.6,8),M(0xffffff),0,5.1,0)};
+ tree(-4.5,-5,1);tree(5,-8,1.1);tree(-2.5,-12,.9);tree(3,-15,1);tree(-7,-2,1.1);
+ const rock=add(S,new THREE.DodecahedronGeometry(1),M(0x7d8791),3.2,.4,-4);rock.scale.set(1.2,.8,1.2);
+ const gift=new THREE.Group();gift.position.set(-1.8,.4,-3.5);gift.rotation.y=.5;S.add(gift);
+ add(gift,B(.8,.8,.8),M(0xe63946),0,0,0);add(gift,B(.16,.84,.84),M(0xffd700),0,0,0);add(gift,B(.84,.84,.16),M(0xffd700),0,0,0);
+ const P=new THREE.Group();S.add(P);P.rotation.y=.3;
+ add(P,B(1.3,.18,2.4),M(0xc0392b),0,.3,0);
+ for(const s of[-1,1])add(P,B(.1,.1,2.8),M(0x888888),s*.5,.12,0);
+ add(P,B(.7,.8,.5),M(0x2e86de),0,.85,.25);
+ add(P,new THREE.SphereGeometry(.28,12,10),M(0xf1c27d),0,1.55,.2);
+ add(P,new THREE.ConeGeometry(.3,.5,10),M(0xd62828),0,1.9,.2);
+ add(P,new THREE.SphereGeometry(.1,8,8),M(0xffffff),0,2.2,.2);
+ for(const s of[-1,1]){add(P,B(.22,.22,.9),M(0x1d3557),s*.22,.55,-.35);add(P,B(.18,.18,.7),M(0x2e86de),s*.45,.95,-.2)}
+},[3.4,2.6,4.6],[0,.9,-3],42);
 })();
 </script>
 </body></html>
